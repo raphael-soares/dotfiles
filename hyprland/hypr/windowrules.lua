@@ -35,9 +35,14 @@ hl.window_rule({
 })
 
 hl.window_rule({
-  -- The frozen screen Flameshot draws on. Fullscreen, so it covers the bar too.
+  -- The frozen screen Flameshot draws on. Fullscreen, so it covers the bar too. Float, or
+  -- it maps tiled first, splits the current window and leaves a black strip when the
+  -- fullscreen does not take. The title keeps its dialogs (config errors) windowed.
   name = "flameshot-capture",
-  match = { class = "^flameshot$" },
+  match = { class = "^flameshot$", title = "^flameshot$" },
+  float = true,
+  move = "0 0",
+  size = "monitor_w monitor_h",
   fullscreen = true,
   no_anim = true,
 })
