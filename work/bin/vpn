@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Fortinet SSL VPN through NetworkManager (networkmanager-fortisslvpn plugin).
 # Everything company-specific comes from the vault item "env personal" through `secrets run`: VPN_NAME,
-# VPN_HOST, VPN_PORT, VPN_USER, VPN_PASSWORD and the optional VPN_DNS and VPN_DNS_SEARCH (internal
-# DNS and "~" suffixes for split DNS).
+# VPN_HOST, VPN_PORT, VPN_USER, VPN_PASSWORD_ITEM and the optional VPN_DNS and VPN_DNS_SEARCH (internal
+# DNS and "~" suffixes for split DNS). VPN_PASSWORD_ITEM names the vault login whose password the VPN
+# uses (the corporate one), so changing that password in the vault is enough.
 # Usage: vpn [up|down|status]
 
 set -euo pipefail
@@ -20,7 +21,7 @@ CONNECT_TIMEOUT=90
 
 require_env() {
     local missing=()
-    for var in VPN_HOST VPN_PORT VPN_USER VPN_PASSWORD; do
+    for var in VPN_HOST VPN_PORT VPN_USER VPN_PASSWORD_ITEM; do
         [[ -z "${!var:-}" ]] && missing+=("$var")
     done
     if [[ ${#missing[@]} -gt 0 ]]; then
@@ -65,9 +66,11 @@ ensure_connection() {
     # push on the phone, autoconnect would raise a notification you did not ask for.
     nmcli connection modify "$CONN_NAME" connection.autoconnect no
 
-    # The password always comes fresh from secrets/personal.env at this point, it does not depend on
+    # The password comes fresh from the vault login at this point, it does not depend on
     # what is cached in the secret agent (KWallet/gnome-keyring).
-    nmcli connection modify "$CONN_NAME" vpn.secrets "password=${VPN_PASSWORD}"
+    local password
+    password=$(rbw get -- "$VPN_PASSWORD_ITEM")
+    nmcli connection modify "$CONN_NAME" vpn.secrets "password=${password}"
 }
 
 # nmcli only says "Unknown reason" when activation fails. The useful message
