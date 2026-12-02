@@ -1,0 +1,173 @@
+/* Teams for Linux: the Fluent UI v9 tokens of the Teams web app, mapped onto the Noctalia palette. */
+
+html {
+  --nc-primary: {{colors.primary.default.hex}};
+  --nc-on-primary: {{colors.on_primary.default.hex}};
+  --nc-fg: {{colors.on_surface.default.hex}};
+  --nc-fg-variant: {{colors.on_surface_variant.default.hex}};
+  --nc-outline: {{colors.outline.default.hex}};
+  --nc-outline-variant: {{colors.outline_variant.default.hex}};
+  --nc-surface: {{colors.surface.default.hex}};
+  --nc-lowest: {{colors.surface_container_lowest.default.hex}};
+  --nc-low: {{colors.surface_container_low.default.hex}};
+  --nc-container: {{colors.surface_container.default.hex}};
+  --nc-high: {{colors.surface_container_high.default.hex}};
+  --nc-highest: {{colors.surface_container_highest.default.hex}};
+}
+
+/*
+ * Fluent dark: content (bg1) is the lightest layer, the frame (bg4/bg5) the darkest.
+ * The deep layers come from darkening surface: community palettes often put
+ * surface_container_lowest above surface, which would invert bg3 and bg4.
+ */
+html {
+  --nc-bg1: var(--nc-container);
+  --nc-bg2: var(--nc-low);
+  --nc-bg3: var(--nc-surface);
+  --nc-bg4: color-mix(in srgb, var(--nc-surface), #000 25%);
+  --nc-bg5: color-mix(in srgb, var(--nc-surface), #000 45%);
+  --nc-bg6: var(--nc-high);
+  --nc-card: var(--nc-high);
+  --nc-titlebar: var(--nc-bg4);
+}
+
+html.theme-defaultV2,
+html.theme-tfl-default {
+  --nc-bg1: color-mix(in srgb, var(--nc-surface), #fff 60%);
+  --nc-bg2: color-mix(in srgb, var(--nc-surface), #fff 30%);
+  --nc-bg3: var(--nc-surface);
+  --nc-bg4: var(--nc-container);
+  --nc-bg5: var(--nc-high);
+  --nc-bg6: var(--nc-highest);
+  --nc-card: var(--nc-bg1);
+  --nc-titlebar: var(--nc-bg5);
+}
+
+/* Beats Teams' own html.theme-* rules; .mica keeps its transparent frame. */
+:root:root:not(.mica) {
+  --themeBackgroundColor: var(--nc-bg3);
+  --themeTitleBarBackgroundColor: var(--nc-titlebar);
+  --themeLoadingScreenColor: var(--nc-bg2);
+  --themeColor: var(--nc-fg);
+  --themeCarouselTextColor: var(--nc-fg-variant);
+  scrollbar-color: var(--nc-outline) transparent;
+}
+
+html .fui-FluentProvider.fui-FluentProvider {
+  --backgroundCanvas: var(--nc-bg2);
+  --colorNeutralBackground1: var(--nc-bg1);
+  --colorNeutralBackground1Hover: color-mix(in srgb, var(--nc-bg1), var(--nc-fg) 8%);
+  --colorNeutralBackground1Pressed: color-mix(in srgb, var(--nc-bg1), var(--nc-fg) 4%);
+  --colorNeutralBackground1Selected: color-mix(in srgb, var(--nc-bg1), var(--nc-fg) 10%);
+  --colorNeutralBackground2: var(--nc-bg2);
+  --colorNeutralBackground2Hover: color-mix(in srgb, var(--nc-bg2), var(--nc-fg) 8%);
+  --colorNeutralBackground2Pressed: color-mix(in srgb, var(--nc-bg2), var(--nc-fg) 4%);
+  --colorNeutralBackground2Selected: color-mix(in srgb, var(--nc-bg2), var(--nc-fg) 10%);
+  --colorNeutralBackground3: var(--nc-bg3);
+  --colorNeutralBackground3Hover: color-mix(in srgb, var(--nc-bg3), var(--nc-fg) 8%);
+  --colorNeutralBackground3Pressed: color-mix(in srgb, var(--nc-bg3), var(--nc-fg) 4%);
+  --colorNeutralBackground3Selected: color-mix(in srgb, var(--nc-bg3), var(--nc-fg) 10%);
+  --colorNeutralBackground4: var(--nc-bg4);
+  --colorNeutralBackground4Hover: color-mix(in srgb, var(--nc-bg4), var(--nc-fg) 8%);
+  --colorNeutralBackground4Pressed: color-mix(in srgb, var(--nc-bg4), var(--nc-fg) 4%);
+  --colorNeutralBackground4Selected: color-mix(in srgb, var(--nc-bg4), var(--nc-fg) 10%);
+  --colorNeutralBackground5: var(--nc-bg5);
+  --colorNeutralBackground5Hover: color-mix(in srgb, var(--nc-bg5), var(--nc-fg) 8%);
+  --colorNeutralBackground5Pressed: color-mix(in srgb, var(--nc-bg5), var(--nc-fg) 4%);
+  --colorNeutralBackground5Selected: color-mix(in srgb, var(--nc-bg5), var(--nc-fg) 10%);
+  --colorNeutralBackground6: var(--nc-bg6);
+  --colorNeutralBackground7Hover: color-mix(in srgb, var(--nc-bg4), var(--nc-fg) 6%);
+  --colorDefaultBackground7: var(--nc-bg5);
+  --colorNeutralCardBackground: var(--nc-card);
+  --colorNeutralCardBackgroundHover: color-mix(in srgb, var(--nc-card), var(--nc-fg) 8%);
+  --colorNeutralCardBackgroundPressed: color-mix(in srgb, var(--nc-card), var(--nc-fg) 4%);
+  --colorNeutralCardBackgroundSelected: color-mix(in srgb, var(--nc-card), var(--nc-fg) 10%);
+  --colorNeutralCardBackgroundDisabled: var(--nc-bg4);
+  --colorSubtleBackgroundHover: color-mix(in srgb, var(--nc-fg) 8%, transparent);
+  --colorSubtleBackgroundPressed: color-mix(in srgb, var(--nc-fg) 5%, transparent);
+  --colorSubtleBackgroundSelected: color-mix(in srgb, var(--nc-fg) 10%, transparent);
+  --colorNeutralStencil1: var(--nc-highest);
+  --colorNeutralStencil2: var(--nc-high);
+
+  --colorNeutralForeground1: var(--nc-fg);
+  --colorNeutralForeground1Hover: var(--nc-fg);
+  --colorNeutralForeground1Pressed: var(--nc-fg);
+  --colorNeutralForeground1Selected: var(--nc-fg);
+  --colorNeutralForeground2: color-mix(in srgb, var(--nc-fg), var(--nc-fg-variant) 50%);
+  --colorNeutralForeground2Hover: var(--nc-fg);
+  --colorNeutralForeground2Pressed: var(--nc-fg);
+  --colorNeutralForeground2Selected: var(--nc-fg);
+  --colorNeutralForeground3: var(--nc-fg-variant);
+  --colorNeutralForeground3Hover: color-mix(in srgb, var(--nc-fg), var(--nc-fg-variant) 50%);
+  --colorNeutralForeground3Pressed: color-mix(in srgb, var(--nc-fg), var(--nc-fg-variant) 50%);
+  --colorNeutralForeground3Selected: color-mix(in srgb, var(--nc-fg), var(--nc-fg-variant) 50%);
+  --colorNeutralForeground4: var(--nc-outline);
+  --colorNeutralForeground5: var(--nc-fg-variant);
+  --colorNeutralForeground5Hover: var(--nc-fg);
+  --colorNeutralForeground5Pressed: var(--nc-fg);
+  --colorNeutralForeground5Selected: var(--nc-fg);
+  --colorNeutralForegroundDisabled: color-mix(in srgb, var(--nc-fg) 38%, var(--nc-bg1));
+  --colorNeutralForeground2Link: color-mix(in srgb, var(--nc-fg), var(--nc-fg-variant) 50%);
+  --colorNeutralForeground2LinkHover: var(--nc-fg);
+  --colorNeutralForeground2LinkPressed: var(--nc-fg);
+  --colorNeutralForeground2LinkSelected: var(--nc-fg);
+  --colorNeutralForeground2BrandHover: var(--nc-primary);
+  --colorNeutralForeground2BrandPressed: var(--nc-primary);
+  --colorNeutralForeground2BrandSelected: var(--nc-primary);
+  --colorNeutralForeground3BrandHover: var(--nc-primary);
+  --colorNeutralForeground3BrandPressed: var(--nc-primary);
+  --colorNeutralForeground3BrandSelected: var(--nc-primary);
+  --colorNeutralForegroundOnBrand: var(--nc-on-primary);
+
+  --colorBrandForeground1: var(--nc-primary);
+  --colorBrandForeground2: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 30%);
+  --colorBrandForeground2Hover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 40%);
+  --colorBrandForeground2Pressed: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 60%);
+  --colorBrandForegroundLink: var(--nc-primary);
+  --colorBrandForegroundLinkHover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+  --colorBrandForegroundLinkPressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorBrandForegroundLinkSelected: var(--nc-primary);
+  --colorCompoundBrandForeground1: var(--nc-primary);
+  --colorCompoundBrandForeground1Hover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+  --colorCompoundBrandForeground1Pressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorTeamsBrand1Hover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+  --colorTeamsBrand1Pressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorTeamsBrand1Selected: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+
+  --colorBrandBackground: var(--nc-primary);
+  --colorBrandBackgroundHover: color-mix(in srgb, var(--nc-primary), var(--nc-on-primary) 8%);
+  --colorBrandBackgroundPressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 25%);
+  --colorBrandBackgroundSelected: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorBrandBackgroundStatic: var(--nc-primary);
+  --colorBrandBackground2: color-mix(in srgb, var(--nc-primary) 18%, var(--nc-bg1));
+  --colorBrandBackground2Hover: color-mix(in srgb, var(--nc-primary) 26%, var(--nc-bg1));
+  --colorBrandBackground2Pressed: color-mix(in srgb, var(--nc-primary) 14%, var(--nc-bg1));
+  --colorBrandBackground3Static: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorBrandBackground4Static: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 30%);
+  --colorCompoundBrandBackground: var(--nc-primary);
+  --colorCompoundBrandBackgroundHover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+  --colorCompoundBrandBackgroundPressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorAvatar: var(--nc-primary);
+  --colorAvatarBackground: color-mix(in srgb, var(--nc-primary) 30%, var(--nc-bg1));
+
+  --colorNeutralStroke1: var(--nc-outline);
+  --colorNeutralStroke1Hover: color-mix(in srgb, var(--nc-outline), var(--nc-fg) 15%);
+  --colorNeutralStroke1Pressed: color-mix(in srgb, var(--nc-outline), var(--nc-fg) 10%);
+  --colorNeutralStroke1Selected: color-mix(in srgb, var(--nc-outline), var(--nc-fg) 12%);
+  --colorNeutralStroke2: var(--nc-outline-variant);
+  --colorNeutralStroke3: color-mix(in srgb, var(--nc-outline-variant), var(--nc-bg1) 40%);
+  --colorNeutralStroke4: color-mix(in srgb, var(--nc-outline-variant), var(--nc-bg1) 40%);
+  --colorNeutralStroke4Selected: color-mix(in srgb, var(--nc-outline-variant), var(--nc-bg1) 40%);
+  --colorNeutralStrokeAccessible: var(--nc-outline);
+  --colorNeutralStrokeAccessibleSelected: var(--nc-primary);
+  --colorNeutralStrokeOnBrand: var(--nc-bg1);
+  --colorBrandStroke1: var(--nc-primary);
+  --colorBrandStroke2: color-mix(in srgb, var(--nc-primary) 45%, var(--nc-bg1));
+  --colorBrandStroke2Hover: color-mix(in srgb, var(--nc-primary) 45%, var(--nc-bg1));
+  --colorBrandStroke2Pressed: color-mix(in srgb, var(--nc-primary) 35%, var(--nc-bg1));
+  --colorBrandStroke2Contrast: color-mix(in srgb, var(--nc-primary) 45%, var(--nc-bg1));
+  --colorCompoundBrandStroke: var(--nc-primary);
+  --colorCompoundBrandStrokeHover: color-mix(in srgb, var(--nc-primary), var(--nc-fg) 20%);
+  --colorCompoundBrandStrokePressed: color-mix(in srgb, var(--nc-primary), var(--nc-bg1) 15%);
+  --colorStrokeFocus2: var(--nc-fg);
+}

@@ -69,6 +69,9 @@ default_target_type = "symbolic"
 "work/bin" = "~/.local/bin"
 "work/shell/work.sh" = "~/.config/shell/rc.d/work.sh"
 "work/git/unimed" = "~/.config/git/unimed"
+"work/teams/config.json" = "~/.var/app/com.github.IsmaelMartinez.teams_for_linux/config/teams-for-linux/config.json"
+"work/teams/flatpak-override" = "~/.local/share/flatpak/overrides/com.github.IsmaelMartinez.teams_for_linux"
+"work/teams/idle-state" = "~/.local/state/teams-presence/idle-state"
 "ai/.omp/overlays" = { type = "symbolic", target = "~/.omp/overlays", recurse = false }
 
 # No files to link: missing.sh prints the copy of its sshd drop-in to /etc.

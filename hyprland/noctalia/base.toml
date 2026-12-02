@@ -620,6 +620,12 @@ source = "builtin"
         input_path = "$XDG_CONFIG_HOME/noctalia/templates/flameshot.ini"
         output_path = "$XDG_CONFIG_HOME/flameshot/flameshot.ini"
 
+        # Teams for Linux reads it as appearance.cssLocation on every page load: a new
+        # palette shows on the next start or Ctrl+R, never mid-call.
+        [theme.templates.user.teams]
+        input_path = "$XDG_CONFIG_HOME/noctalia/templates/teams.css"
+        output_path = "~/.var/app/com.github.IsmaelMartinez.teams_for_linux/config/teams-for-linux/noctalia.css"
+
 [wallpaper]
 directory = "/home/raphael/Pictures/Wallpaper"
 
