@@ -16,10 +16,10 @@ and Jellyfin Desktop (flatpak) plays on this PC. Design:
 
 | Service | Address | Reachable from |
 |---|---|---|
-| Jellyfin | <http://fedora.local:8096> | LAN |
+| Jellyfin | <http://fedora:8096> | LAN |
 | qBittorrent WebUI (used by Radarr and Sonarr) | `host.docker.internal:8080` | containers, password in `media.env` |
-| Radarr | <http://fedora.local:7878> | LAN (the browser on the laptop), no login |
-| Sonarr | <http://fedora.local:8990> | LAN (the browser on the laptop), no login; 8989 is Spotifast's login redirect |
+| Radarr | <http://fedora:7878> | LAN (the browser on the laptop), no login |
+| Sonarr | <http://fedora:8990> | LAN (the browser on the laptop), no login; 8989 is Spotifast's login redirect |
 | Prowlarr | <http://127.0.0.1:9696> | this PC |
 | Bazarr | <http://127.0.0.1:6767> | this PC |
 | FlareSolverr | `flaresolverr:8191` | containers only |

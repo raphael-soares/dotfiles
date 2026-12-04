@@ -5,7 +5,6 @@ end
 
 local R = require("remote_state")
 
-local HOST = peer
 local KEY = "SUPER + grave"
 local DIR = os.getenv("XDG_RUNTIME_DIR") .. "/remote"
 local VIEWING = DIR .. "/viewing"
@@ -59,7 +58,7 @@ end
 -- blocks it; the shell reports back through `hyprctl eval`.
 local function probe()
   local port = function(p)
-    return "timeout 2 bash -c '</dev/tcp/" .. HOST .. "/" .. p .. "' 2>/dev/null && echo true || echo false"
+    return "timeout 2 bash -c '</dev/tcp/" .. peer .. "/" .. p .. "' 2>/dev/null && echo true || echo false"
   end
   -- pgrep: a Moonlight just launched has no window yet, and a second press would start another.
   hl.exec_cmd(
@@ -80,7 +79,7 @@ local function run(actions)
         hl.dispatch(hl.dsp.workspace.toggle_special(peer))
       end
     elseif a.kind == "launch" then
-      hl.exec_cmd("moonlight stream " .. HOST .. " Desktop")
+      hl.exec_cmd("moonlight stream " .. peer .. " Desktop")
     elseif a.kind == "focus_stream" then
       hl.dispatch(hl.dsp.focus({ window = "class:" .. R.CLASS }))
     elseif a.kind == "submap" then

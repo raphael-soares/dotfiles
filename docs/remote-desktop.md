@@ -37,29 +37,24 @@ machine's Moonlight closes and a notification says why.
 
 ## Once, on each machine
 
-1. Authorize the `personal` key (it comes with the private `~/.ssh` repo):
-
-   ```bash
-   cat ~/.ssh/keys/personal.pub >>~/.ssh/authorized_keys
-   ```
-
-2. `dotter deploy`, then run what it prints under "Still to do by hand"
+1. `dotter deploy`, then run what it prints under "Still to do by hand"
    (`.dotter/missing.sh` prints it again): Sunshine (LizardByte COPR on
    Fedora, `sunshine-bin` from the AUR on Arch) and `moonlight-qt`,
    `cap_sys_admin` for KMS capture, linger, `sunshine-prelogin.service` and
    `remote-serving.service` as system units, the firewall ports, the shared
    greetd config and sshd with keys only. The deploy itself disables
-   Sunshine's user unit and sets `capture = kms`.
-3. Open <https://localhost:47990> on that machine and create Sunshine's admin
+   Sunshine's user unit, sets `capture = kms` and adds the `personal` key
+   (from the vault, see `docs/machines.md`) to `authorized_keys`.
+2. Open <https://localhost:47990> on that machine and create Sunshine's admin
    user. From the other machine an address needs `csrf_allowed_origins` in
    `sunshine.conf`.
-4. `missing.sh` asks for `sudo tailscale up --operator=$USER` (browser login
+3. `missing.sh` asks for `sudo tailscale up --operator=$USER` (browser login
    to the same tailnet on both). Then disable key expiry for the machine in
    the Tailscale admin console, or the link drops every 180 days.
    `tailscale status` lists both machines.
-5. The other machine's host comes from `~/.ssh/config.d/personal.conf`
-   (`Host fedora` / `Host arch`, no `HostName`: MagicDNS resolves the name);
-   herdr: `hc machine add <peer>`.
+4. The other machine's host comes from the vault item
+   `ssh config.d/personal.conf` (`Host fedora` / `Host arch`, no `HostName`:
+   MagicDNS resolves the name); herdr: `hc machine add <peer>`.
 
 ## Pairing, once per direction
 
@@ -71,8 +66,8 @@ If Sunshine restarted between the first Moonlight contact and the PIN, the
 pairing stalls with "Found unexpected PC": remove the `[hosts]` section of
 `~/.config/Moonlight Game Streaming Project/Moonlight.conf` and pair again.
 
-In Moonlight's settings: bitrate around 10 Mbit/s (`fedora` is on Wi-Fi, and
-more fills the link), "Capture system keyboard shortcuts" always on (or the
+In Moonlight's settings: bitrate around 10 Mbit/s (more fills a Wi-Fi
+link), "Capture system keyboard shortcuts" always on (or the
 Super key never reaches the other side; `SUPER + grave` still works because
 Hyprland binds it with `dont_inhibit`), and "Optimize mouse for remote desktop
 instead of games" on.

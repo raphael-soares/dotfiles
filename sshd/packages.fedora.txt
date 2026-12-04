@@ -1,4 +1,2 @@
 openssh-server
-avahi
-nss-mdns
 tailscale
