@@ -13,8 +13,11 @@ stream. Neither machine logs in by itself.
 The `hyprland` module (both machines) carries all of it: Sunshine, Moonlight,
 `hyprland/hypr/remote.lua`, the greetd config and the bar indicator. Each
 `machine.lua` names the other machine in `M.peer`. The `sshd` module sets up
-key-only SSH, Avahi and the firewall. Design:
-[`superpowers/specs/2026-11-23-mutual-remote-access-design.md`](superpowers/specs/2026-11-23-mutual-remote-access-design.md).
+key-only SSH, Tailscale and the firewall. The machines reach each other by
+their Tailscale MagicDNS names (`fedora`, `arch`), not `.local`: Avahi renames
+itself on any echo of its own name and never takes it back. Designs:
+[`superpowers/specs/2026-11-23-mutual-remote-access-design.md`](superpowers/specs/2026-11-23-mutual-remote-access-design.md),
+[`superpowers/specs/2026-12-04-tailscale-between-machines-design.md`](superpowers/specs/2026-12-04-tailscale-between-machines-design.md).
 
 ## Sun and moon
 
@@ -48,17 +51,19 @@ machine's Moonlight closes and a notification says why.
    greetd config and sshd with keys only. The deploy itself disables
    Sunshine's user unit and sets `capture = kms`.
 3. Open <https://localhost:47990> on that machine and create Sunshine's admin
-   user. From the other machine the browser usually cannot resolve `.local`,
-   and an IP address needs `csrf_allowed_origins` in `sunshine.conf`.
-4. Check `/etc/nsswitch.conf` has `mdns_minimal [NOTFOUND=return]` on the
-   `hosts:` line, before `resolve`.
+   user. From the other machine an address needs `csrf_allowed_origins` in
+   `sunshine.conf`.
+4. `missing.sh` asks for `sudo tailscale up --operator=$USER` (browser login
+   to the same tailnet on both). Then disable key expiry for the machine in
+   the Tailscale admin console, or the link drops every 180 days.
+   `tailscale status` lists both machines.
 5. The other machine's host comes from `~/.ssh/config.d/personal.conf`
-   (`Host fedora` / `Host arch`, `HostName <name>.local`); herdr:
-   `hc machine add <peer>`.
+   (`Host fedora` / `Host arch`, no `HostName`: MagicDNS resolves the name);
+   herdr: `hc machine add <peer>`.
 
 ## Pairing, once per direction
 
-On the machine that will watch, run `moonlight pair <peer>.local --pin 1234`
+On the machine that will watch, run `moonlight pair <peer> --pin 1234`
 (any four digits), then type that PIN in the PIN tab of the peer's Sunshine
 web UI. Moonlight uses Sunshine's default `Desktop` app.
 

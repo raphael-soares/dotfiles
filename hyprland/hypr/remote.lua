@@ -5,7 +5,7 @@ end
 
 local R = require("remote_state")
 
-local HOST = peer .. ".local"
+local HOST = peer
 local KEY = "SUPER + grave"
 local DIR = os.getenv("XDG_RUNTIME_DIR") .. "/remote"
 local VIEWING = DIR .. "/viewing"

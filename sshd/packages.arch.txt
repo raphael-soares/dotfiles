@@ -1,3 +1,4 @@
 openssh
 avahi
 nss-mdns
+tailscale
