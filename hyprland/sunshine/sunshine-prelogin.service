@@ -10,6 +10,11 @@ User=@USER@
 SupplementaryGroups=input video render
 Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+# PipeWire is only socket-activated: without a login nothing starts it until Sunshine
+# connects at stream start, before WirePlumber publishes a default sink, and Sunshine
+# then drops audio for the whole session ("Couldn't set default-sink: Not supported").
+ExecStartPre=-/usr/bin/systemctl --user start pipewire.service pipewire-pulse.service wireplumber.service
+ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c 'until wpctl inspect @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1; do sleep 0.5; done'
 ExecStart=/usr/bin/sunshine
 Restart=on-failure
 RestartSec=3

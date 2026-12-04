@@ -27,7 +27,7 @@ if getent group i2c >/dev/null && ! grep -qw i2c <<<"$(id -nG)"; then
   note "takes effect at the next login"
 fi
 # Sunshine runs from boot as a system unit, so the other machine reaches the login
-# screen. Linger starts the user manager at boot, which brings PipeWire for its audio.
+# screen. Linger starts the user manager at boot; the unit starts PipeWire itself.
 if have loginctl && [[ $(loginctl show-user "$USER" -p Linger --value 2>/dev/null) != yes ]]; then
   step "sudo loginctl enable-linger $USER"
 fi
