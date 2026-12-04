@@ -82,6 +82,7 @@ default_target_type = "symbolic"
 "home/noctalia/machine.toml" = "~/.config/noctalia/machine.toml"
 "home/noctalia/fedora-symbolic.svg" = "~/.config/noctalia/icons/fedora-symbolic.svg"
 "home/syncfast/config.toml" = "~/.config/syncfast/config.toml"
+"home/openrgb/OFF.orp" = "~/.config/OpenRGB/OFF.orp"
 
 [media.files]
 "media/compose.yaml" = { type = "symbolic", target = "~/.config/media/compose.yaml" }

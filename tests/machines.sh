@@ -56,7 +56,8 @@ laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
   .config/shell/rc.d/work.sh)
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
   .config/autostart/org.qbittorrent.qBittorrent.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
-  .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml)
+  .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml
+  .config/OpenRGB/OFF.orp)
 
 hook=$T/cache/.dotter/post_deploy.sh
 if [[ -f $hook ]]; then
