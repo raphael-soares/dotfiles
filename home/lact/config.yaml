@@ -1,0 +1,29 @@
+version: 7
+daemon:
+  log_level: info
+  admin_user: raphael
+  admin_group: wheel
+  disable_clocks_cleanup: false
+apply_settings_timer: 5
+gpus:
+  1002:73FF-1458:2334-0000:03:00.0:
+    fan_control_enabled: false
+    fan_control_settings:
+      mode: curve
+      static_speed: 1.0
+      temperature_key: edge
+      interval_ms: 500
+      curve:
+        45: 0.25
+        55: 0.3
+        62: 0.4
+        68: 0.55
+        72: 0.68
+        76: 0.8
+        82: 1.0
+      spindown_delay_ms: 5000
+      change_threshold: 2
+    power_cap: 100.0
+    voltage_offset: -75
+current_profile: null
+auto_switch_profiles: false

@@ -1,4 +1,5 @@
 # shellcheck shell=bash  # sourced by .dotter/missing.sh
+need_copr codifryed/CoolerControl
 need_packages
 need_flatpaks
 # Fedora's own file: rpm leaves a stray copy in place, and the Arch one denies every login.
@@ -20,3 +21,26 @@ if have tuned-adm && [[ $(tuned-adm active 2>/dev/null) != *throughput-performan
 fi
 need_file home/networkmanager/wake-on-wlan.conf /etc/NetworkManager/conf.d/wake-on-wlan.conf "sudo systemctl restart NetworkManager"
 need_file home/logind/power-key.conf /etc/systemd/logind.conf.d/power-key.conf "sudo systemctl kill -s HUP systemd-logind"
+# Off LACT the RX 6600 firmware stops its fan at idle; LACT only undervolts.
+need_file home/lact/config.yaml /etc/lact/config.yaml "sudo systemctl restart lactd"
+# The in-kernel it87 reads the IT8689E but ignores PWM writes, so the fans need this fork.
+if have dkms && [[ -z $(dkms status it87 2>/dev/null) ]]; then
+  step "git clone https://github.com/frankcrawford/it87 ~/.local/src/it87 && cd ~/.local/src/it87 && sudo ./dkms-install.sh"
+fi
+need_file home/modules-load/it87.conf /etc/modules-load.d/it87.conf
+need_file home/modprobe/it87.conf /etc/modprobe.d/it87.conf
+# liquidctl stays off: it would grab the RGB Fusion controller OpenRGB keeps dark.
+# The daemon writes its config back on stop, so the copy is repeated after it stops.
+need_file home/coolercontrol/config.toml /etc/coolercontrol/config.toml \
+  "sudo systemctl stop coolercontrold && sudo install -Dm644 $REPO_SHOWN/home/coolercontrol/config.toml /etc/coolercontrol/config.toml && sudo systemctl start coolercontrold"
+need_enabled coolercontrold
+if flatpak info io.missioncenter.MissionCenter >/dev/null 2>&1; then
+  mc="flatpak run --command=gsettings io.missioncenter.MissionCenter"
+  mc_now=$($mc list-recursively io.missioncenter.MissionCenter 2>/dev/null)
+  for kv in performance-show-network-virtual=false performance-show-network-vpn=false \
+    performance-show-network-other=false performance-show-network-wired=false \
+    performance-show-batteries=false performance-smooth-graphs=true; do
+    grep -qx "io.missioncenter.MissionCenter ${kv%=*} ${kv#*=}" <<<"$mc_now" ||
+      step "$mc set io.missioncenter.MissionCenter ${kv%=*} ${kv#*=}"
+  done
+fi
