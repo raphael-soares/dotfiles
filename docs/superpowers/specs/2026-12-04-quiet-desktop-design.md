@@ -50,7 +50,7 @@ prints the missing steps.
 
 - **Driver.** `missing.sh` prints the steps to install frankcrawford/it87 through
   DKMS (package `dkms`) when the module is not registered. `need_file` installs
-  `home/modules/it87.conf` to `/etc/modules-load.d/` and
+  `home/modules-load/it87.conf` to `/etc/modules-load.d/` and
   `home/modprobe/it87.conf` (`options it87 ignore_resource_conflict=1`) to
   `/etc/modprobe.d/`.
 - **CoolerControl.** COPR `codifryed/CoolerControl`, daemon package

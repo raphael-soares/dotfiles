@@ -1,1 +1,3 @@
 coolercontrold
+dkms
+kernel-devel

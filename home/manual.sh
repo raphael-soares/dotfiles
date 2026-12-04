@@ -24,11 +24,11 @@ need_file home/logind/power-key.conf /etc/systemd/logind.conf.d/power-key.conf "
 # Off LACT the RX 6600 firmware stops its fan at idle; LACT only undervolts.
 need_file home/lact/config.yaml /etc/lact/config.yaml "sudo systemctl restart lactd"
 # The in-kernel it87 reads the IT8689E but ignores PWM writes, so the fans need this fork.
-if have dkms && [[ -z $(dkms status it87 2>/dev/null) ]]; then
-  step "git clone https://github.com/frankcrawford/it87 ~/.local/src/it87 && cd ~/.local/src/it87 && sudo ./dkms-install.sh"
-fi
-need_file home/modules-load/it87.conf /etc/modules-load.d/it87.conf
 need_file home/modprobe/it87.conf /etc/modprobe.d/it87.conf
+need_file home/modules-load/it87.conf /etc/modules-load.d/it87.conf
+if [[ -z $(dkms status it87 2>/dev/null) ]]; then
+  step "{ [[ -d ~/.local/src/it87 ]] || git clone https://github.com/frankcrawford/it87 ~/.local/src/it87; } && cd ~/.local/src/it87 && sudo ./dkms-install.sh"
+fi
 # liquidctl stays off: it would grab the RGB Fusion controller OpenRGB keeps dark.
 # The daemon writes its config back on stop, so the copy is repeated after it stops.
 need_file home/coolercontrol/config.toml /etc/coolercontrol/config.toml \
