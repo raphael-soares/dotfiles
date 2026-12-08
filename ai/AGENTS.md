@@ -16,6 +16,10 @@ Superpowers, e as preferências do dono que vencem as skills dele ficam em
   escrever ou revisar teste, skill `testes`.
 - Shell passa pelo `rtk rewrite` e a saída chega resumida. Se o resumo esconder
   algo, `rtk proxy <comando>` dá a saída crua.
+- Dentro do herdr (`HC_TERMINAL_ID` definido), comando demorado roda com
+  `visivel -- <comando>`: build, suíte de testes, instalação de pacote. Servidor
+  de dev, `visivel --bg`. O que pede o dono (`sudo`, login interativo),
+  `visivel --ask`. O resto fica no shell normal.
 
 ## Commits e PRs
 
