@@ -23,6 +23,7 @@ export default function (pi: ExtensionAPI) {
 			cwd: z.string().optional().describe("Working directory (default: the session's)"),
 		}),
 		async execute(_id, params, signal, _onUpdate, ctx) {
+			if (signal?.aborted) throw new Error("aborted");
 			const args = [...(params.background ? ["--bg"] : []), "--", "bash", "-c", params.command];
 			const child = spawn("visivel", args, { cwd: params.cwd ?? ctx.cwd, stdio: ["ignore", "pipe", "pipe"] });
 			let output = "";
