@@ -1,0 +1,48 @@
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { spawn } from "node:child_process";
+
+const DESCRIPTION = `Run a command in a new tab of the owner's herdr session, where he can see it, type into it, stop it with Ctrl+C or close it.
+
+Use it only for:
+- commands that need the owner: sudo, interactive logins (gh auth login, aws sso login), password or passphrase prompts, rbw unlock. The tab takes the keyboard and the call returns the output and exit code when the command ends.
+- long-running dev servers (Spring Boot, Vite, npm run dev) with background: true. The tab opens without taking the keyboard and the call returns the terminal address at once. Read the server's output with \`hc read <address>\` and stop it with \`hc kill <address>\`.
+
+Do not use it for builds, test suites, package installs or anything else that needs no one: run those in bash.`;
+
+export default function (pi: ExtensionAPI) {
+	pi.setLabel("visivel");
+	const z = pi.zod;
+
+	pi.registerTool({
+		name: "visivel",
+		label: "Visible tab",
+		description: DESCRIPTION,
+		parameters: z.object({
+			command: z.string().describe("Shell command, run with bash -c"),
+			background: z.boolean().optional().describe("Dev server: open without the keyboard and return the address at once"),
+			cwd: z.string().optional().describe("Working directory (default: the session's)"),
+		}),
+		async execute(_id, params, signal, _onUpdate, ctx) {
+			if (signal?.aborted) throw new Error("aborted");
+			const args = [...(params.background ? ["--bg"] : []), "--name", params.command, "--", "bash", "-c", params.command];
+			const child = spawn("visivel", args, { cwd: params.cwd ?? ctx.cwd, stdio: ["ignore", "pipe", "pipe"] });
+			let output = "";
+			child.stdout.on("data", (d) => (output += d));
+			child.stderr.on("data", (d) => (output += d));
+			const abort = () => child.kill("SIGTERM");
+			signal?.addEventListener("abort", abort, { once: true });
+			const done = Promise.withResolvers<number>();
+			child.on("error", done.reject);
+			child.on("close", (code) => done.resolve(code ?? 1));
+			const exitCode = await done.promise;
+			signal?.removeEventListener("abort", abort);
+			const text = output.trimEnd();
+			const address = params.background && exitCode === 0 ? text : undefined;
+			const body = address ? `Started in a tab: ${address}` : text || "(no output)";
+			return {
+				content: [{ type: "text", text: exitCode === 0 ? body : `${body}\nexit ${exitCode}` }],
+				details: { exitCode, address },
+			};
+		},
+	});
+}
