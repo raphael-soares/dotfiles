@@ -64,6 +64,15 @@ pods() {
     {objectMeta: {name: "juntamedic-frontend-85ddfdf895-qr4w2", creationTimestamp: $b}, status: "CrashLoopBackOff", restartCount: 7}]}'
 }
 for ns in juntamedica-dev juntamedica-hml juntamedica-prd; do pods >"$R/pod_$ns.json"; done
+B=juntamedic-backend-6f8955c494-thpvs F=juntamedic-frontend-85ddfdf895-qr4w2
+jq -n --arg a "$(iso 7200)" '{errors: [], objectMeta: {name: "'$B'", creationTimestamp: $a}, podPhase: "Running",
+  nodeName: "10.36.254.33", restartCount: 0, containers: [{name: "juntamedic-backend"}]}' >"$R/pod_juntamedica-dev_$B.json"
+jq -n --arg a "$(iso 600)" '{errors: [], events: [{type: "Warning", reason: "Unhealthy", message: "Readiness probe failed", lastSeen: $a, objectName: "'$B'"}]}' \
+  >"$R/pod_juntamedica-dev_${B}_event.json"
+jq -n --arg velho "$(iso 5400)" --arg novo "$(iso 120)" '{errors: [], events: [
+  {type: "Normal", reason: "Scheduled", message: "Successfully assigned", lastSeen: $velho, objectName: "'$F'"},
+  {type: "Warning", reason: "BackOff", message: "Back-off restarting failed container", lastSeen: $novo, objectName: "'$F'"}]}' \
+  >"$R/event_juntamedica-dev.json"
 
 fail=0
 expect() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -102,5 +111,25 @@ expect "painel inacessível sugere a VPN" \
 
 reset
 expect "subcomando desconhecido sai 2 com o uso" '"$O" juntamedica-dev delete >/dev/null 2>&1; [[ $? == 2 ]]'
+
+reset
+out=$("$O" juntamedica-dev pod backend 2>&1) || true
+expect "pod aceita o trecho do nome depois do projeto" 'grep -q "/api/v1/pod/juntamedica-dev/$B " "$T/curl.log"'
+expect "pod mostra fase, nó, restarts e containers" \
+  '[[ $out == *Running* && $out == *10.36.254.33* && $out == *restarts=0* && $out == *"containers: juntamedic-backend"* ]]'
+expect "pod mostra os eventos do pod" '[[ $out == *"10m  Warning  Unhealthy  Readiness probe failed"* ]]'
+
+reset
+expect "prefixo ambíguo lista os candidatos e não escolhe" \
+  '! out=$("$O" juntamedica-dev pod juntamedic 2>&1) && [[ $out == *"$B"* && $out == *"$F"* ]] && ! grep -q "/pod/juntamedica-dev/juntamedic" "$T/curl.log"'
+
+reset
+expect "prefixo sem pod diz isso" \
+  '! out=$("$O" juntamedica-dev pod xyz 2>&1) && [[ $out == *"nenhum pod começa com xyz em juntamedica-dev"* ]]'
+
+reset
+out=$("$O" juntamedica-dev events 2>&1) || true
+expect "events vem do mais recente ao mais antigo, uma linha por evento" \
+  '[[ $(head -1 <<<"$out") == "2m  Warning  BackOff  $F  Back-off restarting failed container" && $(sed -n 2p <<<"$out") == "1h  Normal  Scheduled  $F  Successfully assigned" ]]'
 
 exit "$fail"

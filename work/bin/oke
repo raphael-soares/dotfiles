@@ -7,6 +7,8 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 uso: oke <namespace> pods
+     oke <namespace> pod <pod>        detalhe e eventos; aceita o começo do nome (backend)
+     oke <namespace> events
      namespace termina em -dev, -hml ou -prd (ex.: juntamedica-hml)
 EOF
   exit 2
@@ -17,7 +19,7 @@ die() { printf 'oke: %s\n' "$*" >&2; exit 1; }
 (($# >= 2)) || usage
 NS=$1 CMD=$2
 shift 2
-case $CMD in pods) ;; *) usage ;; esac
+case $CMD in pods|events) (($# == 0)) || usage ;; pod) (($# == 1)) || usage ;; *) usage ;; esac
 
 case $NS in
   *-dev) AMB=dev ;; *-hml) AMB=hml ;; *-prd) AMB=prd ;;
@@ -71,6 +73,50 @@ pods() {
   ((n > 0)) || echo "nenhum pod em $NS"
 }
 
+resolver_pod() {
+  local json nomes achados
+  json=$(api "pod/$NS")
+  nomes=$(jq -r '.pods[].objectMeta.name' <<<"$json")
+  if grep -qxF -- "$1" <<<"$nomes"; then echo "$1"; return; fi
+  achados=$(while read -r n; do
+    [[ -n $n && ($n == "$1"* || ${n#*-} == "$1"*) ]] && echo "$n"
+  done <<<"$nomes")
+  case $(grep -c . <<<"$achados") in
+    0) die "nenhum pod começa com $1 em $NS" ;;
+    1) echo "$achados" ;;
+    *) die "$1 casa mais de um pod em $NS:"$'\n'"$achados" ;;
+  esac
+}
+
+eventos() {
+  local idade_ tipo motivo objeto msg
+  while IFS=$'\x1f' read -r idade_ tipo motivo objeto msg; do
+    printf '%s%s  %s  %s  %s%s\n' "$2" "$(idade "$idade_")" "$tipo" "$motivo" "${objeto:+$objeto  }" "$msg"
+  done < <(jq -r --arg obj "$3" '.events | sort_by(.lastSeen) | reverse | .[]
+    | [.lastSeen, .type, .reason, (if $obj == "sim" then .objectName else "" end), (.message | gsub("\n"; " "))] | join("\u001f")' <<<"$1")
+}
+
+pod() {
+  local nome json ev
+  nome=$(resolver_pod "$1")
+  json=$(api "pod/$NS/$nome")
+  ev=$(api "pod/$NS/$nome/event")
+  jq -r '.objectMeta.name,
+    "fase \(.podPhase)  nó \(.nodeName)  restarts=\(.restartCount)",
+    "containers: \([.containers[].name] | join(", "))"' <<<"$json"
+  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "eventos: nenhum"
+  else echo "eventos:"; eventos "$ev" "  " nao; fi
+}
+
+events() {
+  local ev
+  ev=$(api "event/$NS")
+  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "nenhum evento em $NS"
+  else eventos "$ev" "" sim; fi
+}
+
 case $CMD in
   pods) pods ;;
+  pod) pod "$1" ;;
+  events) events ;;
 esac
