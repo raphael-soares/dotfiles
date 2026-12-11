@@ -27,6 +27,7 @@ jobs:
       - run: bash tests/media_deploy.sh
       - run: bash tests/media_cleanup.sh
       - run: bash tests/triage.sh
+      - run: bash tests/oke.sh
 
   shellcheck:
     runs-on: ubuntu-latest
