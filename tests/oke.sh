@@ -18,7 +18,7 @@ cat >"$T/bin/vault" <<EOF
 set -euo pipefail
 [[ \$1 == run && \$4 == -- ]] || exit 2
 printf '%s\n' "\$2" >>"$T/vault.log"
-export "\$3=tok-\$2"
+if [[ -e $T/token_vazio ]]; then export "\$3="; else export "\$3=tok-\$2"; fi
 shift 4
 exec "\$@"
 EOF
@@ -42,7 +42,8 @@ done
 [[ -e $T/sem_rede ]] && exit 7
 if [[ \$w == *redirect_url* ]]; then
   printf 'PROBE %s %s\n' "\$url" "\$cfg" >>"$T/curl.log"
-  [[ \$url == https://oke-prd.unimedsc.coop.br/* ]] && printf 'https://oke-prd-green.unimedsc.coop.br/'
+  if [[ -e $T/redir_mau ]]; then printf 'https://painel-falso.example.com/'
+  elif [[ \$url == https://oke-prd.unimedsc.coop.br/* ]]; then printf 'https://oke-prd-green.unimedsc.coop.br/'; fi
   exit 0
 fi
 printf '%s %s\n' "\$url" "\$cfg" >>"$T/curl.log"
@@ -193,5 +194,19 @@ cd "$REPO"
 
 reset
 expect "--desde inválido sai 2" '"$O" juntamedica-dev logs backend --desde ontem >/dev/null 2>&1; [[ $? == 2 ]]'
+
+reset
+expect "namespace fora do formato do Kubernetes é recusado antes do curl" \
+  '! out=$("$O" "x/../../secret/ns-dev" pods 2>&1) && [[ $out == *"namespace inválido"* && ! -e $T/curl.log && ! -e $T/vault.log ]]'
+
+reset; touch "$T/redir_mau"
+expect "redirecionamento para fora de unimedsc.coop.br não recebe o token" \
+  '! out=$("$O" juntamedica-dev pods 2>&1) && [[ $out == *"redirecionamento inesperado"* ]] && ! grep -q "^https://painel-falso" "$T/curl.log"'
+rm -f "$T/redir_mau"
+
+reset; touch "$T/token_vazio"
+expect "item do cofre sem token para com erro em vez de repetir o vault" \
+  '! out=$(timeout 5 "$O" juntamedica-dev pods 2>&1) && [[ $out == *"item OKE DEV sem token"* && $(wc -l <"$T/vault.log") == 1 ]]'
+rm -f "$T/token_vazio"
 
 exit "$fail"

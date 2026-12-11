@@ -48,15 +48,17 @@ case $CMD in
   *) usage ;;
 esac
 
+[[ $NS =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die "namespace inválido: $NS"
 case $NS in
   *-dev) AMB=dev ;; *-hml) AMB=hml ;; *-prd) AMB=prd ;;
   *) die "namespace sem ambiente (-dev, -hml, -prd): $NS" ;;
 esac
 
-if [[ -z ${OKE_TOKEN:-} || ${OKE_TOKEN_AMB:-} != "$AMB" ]]; then
+if [[ ${OKE_TOKEN_AMB:-} != "$AMB" ]]; then
   export OKE_TOKEN_AMB=$AMB
   exec vault run "OKE ${AMB^^}" OKE_TOKEN -- "$0" "${ARGS[@]}"
 fi
+[[ -n ${OKE_TOKEN:-} ]] || die "item OKE ${AMB^^} sem token no cofre"
 
 HOST=oke-$AMB.unimedsc.coop.br
 
@@ -69,7 +71,9 @@ curl_falhou() {
 
 # The prd dashboard answers 301 to a blue/green host; curl -L would drop the token on the host change.
 BASE=$(curl -s -o /dev/null -m 10 -w '%{redirect_url}' "https://$HOST/") || curl_falhou $?
-if [[ $BASE =~ ^(https://[^/]+) ]]; then BASE=${BASH_REMATCH[1]}; else BASE=https://$HOST; fi
+if [[ -z $BASE ]]; then BASE=https://$HOST
+elif [[ $BASE =~ ^(https://[a-z0-9.-]+\.unimedsc\.coop\.br)(/|$) ]]; then BASE=${BASH_REMATCH[1]}
+else die "redirecionamento inesperado de $HOST para $BASE; o token não foi enviado"; fi
 
 api() {
   local resp rc=0
