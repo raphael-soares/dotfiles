@@ -10,7 +10,7 @@ export HOME=$T/home
 O=$REPO/work/bin/oke
 R=$T/respostas
 mkdir -p "$HOME" "$T/bin" "$R"
-export PATH=$T/bin:$PATH
+export PATH=$T/bin:$PATH TZ=UTC OKE_ARQUIVOS=$T/arquivos
 unset OKE_TOKEN OKE_TOKEN_AMB
 
 cat >"$T/bin/vault" <<EOF
@@ -73,6 +73,23 @@ jq -n --arg velho "$(iso 5400)" --arg novo "$(iso 120)" '{errors: [], events: [
   {type: "Normal", reason: "Scheduled", message: "Successfully assigned", lastSeen: $velho, objectName: "'$F'"},
   {type: "Warning", reason: "BackOff", message: "Back-off restarting failed container", lastSeen: $novo, objectName: "'$F'"}]}' \
   >"$R/event_juntamedica-dev.json"
+jq -n --arg a "$(iso 7200)" '{errors: [], objectMeta: {name: "'$F'", creationTimestamp: $a}, podPhase: "Running",
+  nodeName: "n", restartCount: 7, containers: [{name: "juntamedic-frontend"}, {name: "nginx-sidecar"}]}' >"$R/pod_juntamedica-dev_$F.json"
+linha() { jq -nc --arg t "$(date -u -d "@$((agora - $1))" +%Y-%m-%dT%H:%M:%S).123456789Z" --arg c "$2" '{timestamp: $t, content: $c}'; }
+{
+  linha 10800 "INFO antigo subiu"
+  linha 10790 "ERROR antigo falhou"
+  linha 600 "INFO requisição recebida"
+  linha 590 "ERROR c.u.j.Processo - falha ao salvar"
+  linha 590 "java.lang.IllegalStateException: sem parecer"
+  linha 590 $'\tat c.u.j.Processo.salvar(Processo.java:42)'
+  linha 590 "Caused by: java.sql.SQLException: ORA-00001"
+  linha 590 $'\t... 12 more'
+  linha 580 "INFO depois do erro"
+} | jq -s '{errors: [], info: {containerName: "juntamedic-backend"}, logs: .}' >"$R/log_juntamedica-dev_${B}_juntamedic-backend.json"
+for i in $(seq 800); do linha 60 "GET /saude $i"; done \
+  | jq -s '{errors: [], info: {containerName: "nginx-sidecar"}, logs: .}' >"$R/log_juntamedica-dev_${F}_nginx-sidecar.json"
+hora() { date -u -d "@$((agora - $1))" +%H:%M:%S; }
 
 fail=0
 expect() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -131,5 +148,50 @@ reset
 out=$("$O" juntamedica-dev events 2>&1) || true
 expect "events vem do mais recente ao mais antigo, uma linha por evento" \
   '[[ $(head -1 <<<"$out") == "2m  Warning  BackOff  $F  Back-off restarting failed container" && $(sed -n 2p <<<"$out") == "1h  Normal  Scheduled  $F  Successfully assigned" ]]'
+
+reset
+out=$("$O" juntamedica-dev logs backend 2>&1) || true
+expect "logs pede as últimas 200 linhas do container atual" \
+  'grep -q "/api/v1/log/juntamedica-dev/$B/juntamedic-backend?.*offsetFrom=-200&offsetTo=0.*previous=false" "$T/curl.log"'
+expect "logs mostra hora e conteúdo de cada linha" '[[ $(head -1 <<<"$out") == "$(hora 10800) INFO antigo subiu" && $(wc -l <<<"$out") == 9 ]]'
+
+reset
+"$O" juntamedica-dev logs backend --previous --tail 50 >/dev/null 2>&1 || true
+expect "--previous e --tail chegam à rota" 'grep -q "offsetFrom=-50&.*previous=true" "$T/curl.log"'
+
+reset
+expect "pod com vários containers pede --container e lista os nomes" \
+  '! out=$("$O" juntamedica-dev logs frontend 2>&1) && [[ $out == *"--container"* && $out == *nginx-sidecar* && $out == *juntamedic-frontend* ]]'
+
+reset
+expect "--container fora da lista é recusado" '! "$O" juntamedica-dev logs frontend --container x >/dev/null 2>&1'
+
+reset
+out=$("$O" juntamedica-dev logs backend --erro 2>&1) || true
+expect "--erro pega o ERROR, a pilha e o Caused by, sem INFO" \
+  '[[ $(wc -l <<<"$out") == 6 && $out == *"ERROR antigo falhou"* && $out == *"Processo.java:42"* && $out == *"ORA-00001"* && $out == *"... 12 more"* && $out != *INFO* ]]'
+expect "--erro busca o log inteiro" 'grep -q "offsetFrom=-100000&" "$T/curl.log"'
+
+reset
+out=$("$O" juntamedica-dev logs backend --desde 1h 2>&1) || true
+expect "--desde 1h deixa de fora o que tem 3h" '[[ $(wc -l <<<"$out") == 7 && $out != *antigo* ]]'
+out=$("$O" juntamedica-dev logs backend --desde 1h --erro 2>&1) || true
+expect "--desde e --erro juntos" '[[ $(wc -l <<<"$out") == 5 && $out != *antigo* ]]'
+
+reset
+out=$("$O" juntamedica-dev logs frontend --container nginx-sidecar 2>&1) || true
+expect "mais de 500 linhas mostra as últimas 500 e avisa" \
+  '[[ $(grep -c "GET /saude" <<<"$out") == 500 && $out == *"GET /saude 800"* && $out == *"300 linhas omitidas; use --desde ou --arquivo"* ]]'
+
+reset
+mkdir -p "$T/repo" && cd "$T/repo"
+out=$("$O" juntamedica-dev logs frontend --container nginx-sidecar --arquivo 2>&1) || true
+f=$(find "$T/arquivos" -name "juntamedica-dev-$F-*.log" 2>/dev/null | head -1) || true
+expect "--arquivo grava tudo fora do diretório atual, modo 600, e imprime só o caminho" \
+  '[[ -n $f && $(wc -l <"$f") == 800 && $(stat -c %a "$f") == 600 && -z $(ls -A "$T/repo") && $out == "$f (800 linhas)" ]]'
+cd "$REPO"
+
+reset
+expect "--desde inválido sai 2" '"$O" juntamedica-dev logs backend --desde ontem >/dev/null 2>&1; [[ $? == 2 ]]'
 
 exit "$fail"

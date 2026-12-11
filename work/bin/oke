@@ -9,6 +9,10 @@ usage() {
 uso: oke <namespace> pods
      oke <namespace> pod <pod>        detalhe e eventos; aceita o começo do nome (backend)
      oke <namespace> events
+     oke <namespace> logs <pod> [--container C] [--previous] [--tail N] [--erro] [--desde 30m|2h|1d] [--arquivo]
+         --previous  log do container anterior ao último restart
+         --erro      só ERROR, Exception, Caused by e FATAL, com a pilha que vem depois
+         --arquivo   grava em /tmp/agents/oke e imprime só o caminho
      namespace termina em -dev, -hml ou -prd (ex.: juntamedica-hml)
 EOF
   exit 2
@@ -17,9 +21,32 @@ EOF
 die() { printf 'oke: %s\n' "$*" >&2; exit 1; }
 
 (($# >= 2)) || usage
+ARGS=("$@")
 NS=$1 CMD=$2
 shift 2
-case $CMD in pods|events) (($# == 0)) || usage ;; pod) (($# == 1)) || usage ;; *) usage ;; esac
+CONTAINER='' PREVIOUS=false TAIL='' ERRO=0 DESDE=0 ARQUIVO=0
+case $CMD in
+  pods|events) (($# == 0)) || usage ;;
+  pod) (($# == 1)) || usage ;;
+  logs)
+    (($# >= 1)) || usage
+    POD=$1; shift
+    while (($#)); do
+      case $1 in
+        --container) (($# >= 2)) || usage; CONTAINER=$2; shift 2 ;;
+        --previous) PREVIOUS=true; shift ;;
+        --tail) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage; TAIL=$2; shift 2 ;;
+        --erro) ERRO=1; shift ;;
+        --desde)
+          [[ ${2:-} =~ ^([1-9][0-9]*)([mhd])$ ]] || usage
+          case ${BASH_REMATCH[2]} in m) DESDE=60 ;; h) DESDE=3600 ;; d) DESDE=86400 ;; esac
+          DESDE=$((DESDE * BASH_REMATCH[1])); shift 2 ;;
+        --arquivo) ARQUIVO=1; shift ;;
+        *) usage ;;
+      esac
+    done ;;
+  *) usage ;;
+esac
 
 case $NS in
   *-dev) AMB=dev ;; *-hml) AMB=hml ;; *-prd) AMB=prd ;;
@@ -28,7 +55,7 @@ esac
 
 if [[ -z ${OKE_TOKEN:-} || ${OKE_TOKEN_AMB:-} != "$AMB" ]]; then
   export OKE_TOKEN_AMB=$AMB
-  exec vault run "OKE ${AMB^^}" OKE_TOKEN -- "$0" "$NS" "$CMD" "$@"
+  exec vault run "OKE ${AMB^^}" OKE_TOKEN -- "$0" "${ARGS[@]}"
 fi
 
 HOST=oke-$AMB.unimedsc.coop.br
@@ -115,8 +142,51 @@ events() {
   else eventos "$ev" "" sim; fi
 }
 
+logs() {
+  local nome json containers c offset log linhas n dir arq
+  nome=$(resolver_pod "$POD")
+  json=$(api "pod/$NS/$nome")
+  containers=$(jq -r '.containers[].name' <<<"$json")
+  if [[ -n $CONTAINER ]]; then
+    grep -qxF -- "$CONTAINER" <<<"$containers" || die "$nome não tem o container $CONTAINER; containers: $(paste -sd' ' <<<"$containers")"
+    c=$CONTAINER
+  elif [[ $(grep -c . <<<"$containers") == 1 ]]; then c=$containers
+  else die "$nome tem mais de um container, escolha com --container: $(paste -sd' ' <<<"$containers")"; fi
+
+  offset=-${TAIL:-200}
+  ((ERRO || DESDE || ARQUIVO)) && offset=-100000
+  log=$(api "log/$NS/$nome/$c?logFilePosition=end&referenceTimestamp=newest&referenceLineNum=0&offsetFrom=$offset&offsetTo=0&previous=$PREVIOUS")
+  linhas=$(jq -r --argjson desde "$DESDE" '(now - $desde) as $corte | .logs[]
+    | (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) as $t
+    | select($desde == 0 or $t >= $corte)
+    | "\($t | localtime | strftime("%H:%M:%S")) \(.content | gsub("\n"; " "))"' <<<"$log")
+  if ((ERRO)); then
+    linhas=$(awk '{ c = substr($0, 10) }
+      c ~ /ERROR|Exception|Caused by| FATAL/ { pilha = 1; print; next }
+      pilha && c ~ /^([ \t]|at )/ { print; next }
+      { pilha = 0 }' <<<"$linhas")
+  fi
+  [[ -n $TAIL ]] && ((ERRO || DESDE)) && linhas=$(tail -n "$TAIL" <<<"$linhas")
+  [[ -n $linhas ]] || { echo "nenhuma linha de log em $nome/$c com esse recorte"; return; }
+  n=$(wc -l <<<"$linhas")
+
+  if ((ARQUIVO)); then
+    dir=${OKE_ARQUIVOS:-/tmp/agents/oke}
+    mkdir -p "$dir"
+    arq=$dir/$NS-$nome-$(date +%Y%m%d-%H%M%S).log
+    (umask 077 && printf '%s\n' "$linhas" >"$arq")
+    echo "$arq ($n linhas)"
+  elif ((n > 500)); then
+    echo "$((n - 500)) linhas omitidas; use --desde ou --arquivo"
+    tail -n 500 <<<"$linhas"
+  else
+    printf '%s\n' "$linhas"
+  fi
+}
+
 case $CMD in
   pods) pods ;;
   pod) pod "$1" ;;
   events) events ;;
+  logs) logs ;;
 esac
