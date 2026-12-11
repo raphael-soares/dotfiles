@@ -88,6 +88,10 @@ vault run "Servidor X" --field username DB_USER -- ...
 A saída do comando pode ecoar o segredo (`env`, `--verbose`, `set -x`):
 não rode comando assim com segredo injetado.
 
+Exceção: os itens `OKE DEV`, `OKE HML` e `OKE PRD` são usados pelo comando
+`oke` (skill `oke`) sem pergunta, porque ele só lê. Fora do `oke`, valem a
+regra acima e a proibição de chamar os painéis à mão.
+
 ## Segredos da máquina
 
 - `secrets pull`: sincroniza a pasta `Dotfiles` e escreve cada item no lugar
