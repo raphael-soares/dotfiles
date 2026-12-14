@@ -15,18 +15,13 @@ local function render(audio)
   end
   local muted = audio.master and audio.master.muted
   barWidget.setGlyph(muted and "volume-off" or glyphs[kind] or "volume")
-  barWidget.setText(string.format("%d%%", math.floor((audio.master and audio.master.volume or 0) * 100 + 0.5)))
+  barWidget.setTooltip(string.format("%d%%", math.floor((audio.master and audio.master.volume or 0) * 100 + 0.5)))
   local tone = muted and "on_surface_variant" or "on_surface"
-  barWidget.setColor(tone, "script")
   barWidget.setGlyphColor(tone, "script")
 end
 
 render(noctalia.state.get("audio"))
 noctalia.state.watch("audio", render)
-
-function onClick()
-  noctalia.togglePanel("raphael/voice:sound-panel")
-end
 
 function onRightClick()
   request("master-mute")

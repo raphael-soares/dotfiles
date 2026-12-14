@@ -23,11 +23,18 @@ shadow = true
 center = [ "fedora", "taskbar" ]
 end = [ "tray", "notifications", "bluetooth", "voice", "sound", "clock" ]
 
+# Bound here instead of in the script so the panel opens next to its icon.
 [widget.voice]
 type = "raphael/voice:voice"
 
+[widget.voice.actions]
+left = "panel-toggle raphael/voice:voice-panel"
+
 [widget.sound]
 type = "raphael/voice:sound"
+
+[widget.sound.actions]
+left = "panel-toggle raphael/voice:sound-panel"
 
 [widget.clock]
 format = "{:%H:%M}\n{:%a %d/%m}"

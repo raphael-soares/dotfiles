@@ -18,19 +18,13 @@ local function render(mic)
       color = mic.text == "LIVE" and "on_error" or (mic.tone == "live" and "error"
         or (mic.tone == "muted" and "on_surface_variant" or nil)) })
   end
-  if mic.text == "LIVE" then
-    glyph = ui.glyph({ name = "microphone", color = "on_error" })
-  end
-  barWidget.render(ui.row({ gap = 6, align = "center", paddingH = mic.text == "LIVE" and 8 or 0, radius = 8,
-    fill = mic.text == "LIVE" and "error" or nil }, { glyph, label }))
+  barWidget.setGlyph(mic.open and "microphone" or "microphone-off")
+  barWidget.setGlyphColor(color, "script")
+  barWidget.setTooltip("Mic: " .. mic.text)
 end
 
 render(noctalia.state.get("mic"))
 noctalia.state.watch("mic", render)
-
-function onClick()
-  noctalia.togglePanel("raphael/voice:voice-panel")
-end
 
 function onRightClick()
   request("mute")
