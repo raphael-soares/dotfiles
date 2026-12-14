@@ -16,7 +16,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq jq
+          sudo apt-get install -yq jq lua5.4
           sudo curl -sSfL -o /usr/local/bin/dotter \
             https://github.com/SuperCuber/dotter/releases/download/v0.13.5/dotter-linux-x64-musl
           sudo chmod +x /usr/local/bin/dotter
@@ -27,6 +27,7 @@ jobs:
       - run: bash tests/media_deploy.sh
       - run: bash tests/media_cleanup.sh
       - run: bash tests/triage.sh
+      - run: bash tests/voice.sh
 
   shellcheck:
     runs-on: ubuntu-latest

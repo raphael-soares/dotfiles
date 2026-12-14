@@ -1,0 +1,60 @@
+-- Plain Lua subset on purpose: tests/voice.sh runs this file with stock Lua.
+local State = {}
+
+function State.initial()
+  return { mode = "ptt", muted = false, talking = false }
+end
+
+local function copy(s)
+  return { mode = s.mode, muted = s.muted, talking = s.talking }
+end
+
+function State.apply(s, event)
+  local n = copy(s)
+  if event == "talk-press" then
+    if not n.muted and n.mode == "ptt" then
+      n.talking = true
+    end
+  elseif event == "talk-release" then
+    n.talking = false
+  elseif event == "mute" then
+    n.muted = not n.muted
+    n.talking = false
+  elseif event == "mode" then
+    n.mode = n.mode == "ptt" and "open" or "ptt"
+    n.talking = false
+  elseif event == "reset" then
+    return State.initial()
+  else
+    return s
+  end
+  return n
+end
+
+function State.micOpen(s)
+  return not s.muted and (s.mode == "open" or s.talking)
+end
+
+function State.label(s)
+  if s.muted then
+    local open = s.mode == "open"
+    return { text = open and "Muted · Open" or "Muted · PTT", tone = "muted", returnLive = open }
+  end
+  if s.mode == "open" then
+    return { text = "LIVE", tone = "live", returnLive = false }
+  end
+  if s.talking then
+    return { text = "Talking", tone = "live", returnLive = false }
+  end
+  return { text = "PTT", tone = "idle", returnLive = false }
+end
+
+function State.osd(prev, next)
+  local text = State.label(next).text
+  if text == State.label(prev).text then
+    return nil
+  end
+  return "Mic: " .. text
+end
+
+return State
