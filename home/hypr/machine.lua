@@ -18,6 +18,14 @@ function M.setup()
   hl.bind("ALT + Alt_L", hl.dsp.exec_cmd(voice .. "talk-release"), { release = true, non_consuming = true })
   hl.bind("ALT + F2", hl.dsp.exec_cmd(voice .. "mute"))
   hl.bind("ALT + F3", hl.dsp.exec_cmd(voice .. "mode"))
+
+  -- The bar sits at the bottom here, so the run prompt goes above it.
+  hl.window_rule({
+    name = "move-hyprland-run",
+    match = { class = "hyprland-run" },
+    move = "20 monitor_h-180",
+    float = true,
+  })
 end
 
 return M
