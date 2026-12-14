@@ -25,7 +25,16 @@ local function setMic(next)
   local prev = mic
   mic = next
   if State.micOpen(prev) ~= State.micOpen(mic) then
-    run({ "pactl", "set-source-mute", "voice.mic", State.micOpen(mic) and "0" or "1" })
+    local open = State.micOpen(mic)
+    run({ "pactl", "set-source-mute", "voice.mic", open and "0" or "1" })
+    noctalia.sound.play(open and "on" or "off")
+    if open then
+      noctalia.layer.show("live-dot")
+    else
+      noctalia.layer.hide("live-dot")
+    end
+  elseif prev.mode ~= mic.mode or prev.muted ~= mic.muted then
+    noctalia.sound.play(mic.muted and "off" or "on")
   end
   local osd = State.osd(prev, mic)
   if osd then
@@ -113,6 +122,7 @@ local function handle(event, a1, a2)
     run({ "pactl", "set-default-sink", a1 })
   elseif event == "input" and a1 then
     run(pw.inputCommand(a1))
+    noctalia.state.set("input", a1)
   elseif event == "channel" and a1 and a2 then
     channelTargets[a1] = a2 ~= "output" and a2 or nil
     saveTargets()
@@ -139,6 +149,12 @@ end
 
 local raw = noctalia.readFile(channelsFile)
 channelTargets = raw and noctalia.json.decode(raw) or {}
+
+noctalia.sound.load("on", "sounds/on.ogg", function() end)
+noctalia.sound.load("off", "sounds/off.ogg", function() end)
+
+local rc = noctalia.readFile("~/.var/app/com.github.wwmm.easyeffects/config/easyeffects/db/easyeffectsrc")
+noctalia.state.set("input", rc and string.match(rc, "\ninputDevice=([^\n]+)") or nil)
 
 run({ "pactl", "set-source-mute", "voice.mic", "1" })
 publishMic()

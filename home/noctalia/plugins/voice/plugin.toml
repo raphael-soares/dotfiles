@@ -1,7 +1,7 @@
 id = "raphael/voice"
 name = "Voice"
 version = "1.0.0"
-plugin_api = 39
+plugin_api = 60
 author = "raphael"
 license = "MIT"
 icon = "microphone"
@@ -12,3 +12,43 @@ dependencies = ["pactl", "pw-dump", "pw-metadata", "jq"]
 [[service]]
 id = "core"
 entry = "core.luau"
+
+[[widget]]
+id = "sound"
+entry = "sound-widget.luau"
+
+[[panel]]
+id = "sound-panel"
+entry = "sound-panel.luau"
+width = 420
+height = "content"
+max_height = 620
+placement = "attached"
+open_near_click = true
+
+[[widget]]
+id = "voice"
+entry = "voice-widget.luau"
+
+[[panel]]
+id = "voice-panel"
+entry = "voice-panel.luau"
+width = 360
+height = "content"
+max_height = 480
+placement = "attached"
+open_near_click = true
+
+# Shown above fullscreen games while the mic is open.
+[[layer]]
+id = "live-dot"
+entry = "live-dot.luau"
+layer = "overlay"
+anchors = ["top", "right"]
+width = 14
+height = 14
+margins = { top = 12, right = 12, bottom = 0, left = 0 }
+exclusive_zone = 0
+keyboard = "none"
+click_through = true
+output = "all"
