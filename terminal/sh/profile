@@ -1,4 +1,4 @@
-[ -n "${SESSION_ENV:-}" ] || {
+[ -n "${XDG_STATE_HOME:-}" ] || {
   set -a
   . "$HOME/.config/environment.d/99-session.conf"
   set +a
