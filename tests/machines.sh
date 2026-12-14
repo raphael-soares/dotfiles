@@ -57,7 +57,9 @@ laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
   .config/autostart/org.qbittorrent.qBittorrent.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
   .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml
-  .config/OpenRGB/OFF.orp)
+  .config/OpenRGB/OFF.orp .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
+  .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
+  .local/share/wireplumber/scripts/voice-default-channel.lua)
 
 hook=$T/cache/.dotter/post_deploy.sh
 if [[ -f $hook ]]; then
