@@ -60,3 +60,45 @@ assert(State.osd(run(), run("talk-press")) == "Mic: Talking", "osd talking")
 assert(State.osd(run("mute"), run("mute", "mode")) == "Mic: Muted · Open", "osd mode while muted")
 assert(State.osd(run("mute"), run("mute", "talk-press")) == nil, "osd no change")
 assert(State.osd(run("mode", "mute"), run("mode", "mute", "mute")) == "Mic: LIVE", "osd unmute into live")
+
+local pw = dofile(repo .. "/home/noctalia/plugins/voice/lib/pw.luau")
+
+local function node(id, name, class, extra)
+  local props = { ["node.name"] = name, ["node.description"] = name, ["media.class"] = class }
+  for k, v in pairs(extra or {}) do
+    props[k] = v
+  end
+  return { id = id, type = "PipeWire:Interface:Node", info = { props = props } }
+end
+
+local dump = {
+  node(1, "alsa_output.usb-Fuxi-H3-00.analog-stereo", "Audio/Sink", { ["device.form-factor"] = "headset" }),
+  node(2, "bluez_output.E6_81_6E_2F_B8_0B.1", "Audio/Sink"),
+  node(3, "voice.game", "Audio/Sink"),
+  node(4, "voice.chat", "Audio/Sink"),
+  node(5, "voice.media", "Audio/Sink"),
+  node(6, "voice.system", "Audio/Sink"),
+  node(7, "easyeffects_sink", "Audio/Sink"),
+  node(8, "sink-sunshine-stereo", "Audio/Sink"),
+  node(9, "alsa_input.usb-Fuxi-H3-00.mono-fallback", "Audio/Source"),
+  node(10, "bluez_input.E6:81:6E:2F:B8:0B", "Audio/Source"),
+  node(11, "voice.mic", "Audio/Source"),
+  node(12, "easyeffects_source", "Audio/Source/Virtual"),
+  node(13, "alsa_input.pci.monitor", "Audio/Source"),
+  node(14, "Discord", "Stream/Input/Audio", { ["application.name"] = "Discord" }),
+  { id = 15, type = "PipeWire:Interface:Metadata" },
+}
+
+local audio = pw.snapshot(dump)
+local sinks = pw.sinkChoices(audio)
+assert(#sinks == 2, "sinkChoices count " .. #sinks)
+local kinds = {}
+for _, s in ipairs(sinks) do
+  kinds[s.name] = s.kind
+end
+assert(kinds["alsa_output.usb-Fuxi-H3-00.analog-stereo"] == "headphones", "fuxi kind")
+assert(kinds["bluez_output.E6_81_6E_2F_B8_0B.1"] == "bluetooth", "bluetooth kind")
+
+local sources = pw.sourceChoices(audio)
+assert(#sources == 1 and sources[1].name == "alsa_input.usb-Fuxi-H3-00.mono-fallback", "sourceChoices")
+assert(#audio.channels == 4 and audio.channels[1].name == "voice.game", "channels in order")

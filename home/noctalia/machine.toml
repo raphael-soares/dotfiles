@@ -64,3 +64,6 @@ glyph = "moon"
 [lockscreen_widgets.widget."lockscreen-power@FALLBACK".settings]
 command = "noctalia msg session suspend"
 glyph = "moon"
+
+[plugins]
+enabled = [ "raphael/hypr-displays", "raphael/hypr-active-workspace", "raphael/hypr-remote", "raphael/voice" ]

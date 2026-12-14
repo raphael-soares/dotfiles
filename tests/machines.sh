@@ -59,7 +59,7 @@ desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/medi
   .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml
   .config/OpenRGB/OFF.orp .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
   .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
-  .local/share/wireplumber/scripts/voice-default-channel.lua)
+  .local/share/wireplumber/scripts/voice-default-channel.lua .config/noctalia-plugins/voice)
 
 hook=$T/cache/.dotter/post_deploy.sh
 if [[ -f $hook ]]; then

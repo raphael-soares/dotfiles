@@ -1,0 +1,14 @@
+id = "raphael/voice"
+name = "Voice"
+version = "1.0.0"
+plugin_api = 39
+author = "raphael"
+license = "MIT"
+icon = "microphone"
+description = "Push to talk, open mic and mute for the voice chat, plus the Game, Chat, Media and System channels."
+tags = ["audio", "bar", "panel"]
+dependencies = ["pactl", "pw-dump", "pw-metadata", "jq"]
+
+[[service]]
+id = "core"
+entry = "core.luau"
