@@ -20,6 +20,8 @@ if have tuned-adm && [[ $(tuned-adm active 2>/dev/null) != *throughput-performan
   step "sudo tuned-adm profile throughput-performance"
 fi
 need_file home/networkmanager/wake-on-wlan.conf /etc/NetworkManager/conf.d/wake-on-wlan.conf "sudo systemctl restart NetworkManager"
+# The swap grows at the next boot; restarting it now would pull gigabytes back into RAM.
+need_file home/zram/zram-generator.conf /etc/systemd/zram-generator.conf "sudo systemctl daemon-reload"
 need_file home/logind/power-key.conf /etc/systemd/logind.conf.d/power-key.conf "sudo systemctl kill -s HUP systemd-logind"
 # Off LACT the RX 6600 firmware stops its fan at idle; LACT only undervolts.
 need_file home/lact/config.yaml /etc/lact/config.yaml "sudo systemctl restart lactd"
