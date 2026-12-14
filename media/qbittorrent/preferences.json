@@ -16,7 +16,7 @@
   "web_ui_username": "media",
   "web_ui_port": 8080,
   "web_ui_upnp": false,
-  "max_active_downloads": 5,
+  "max_active_downloads": 20,
   "max_active_uploads": 50,
   "max_active_torrents": 60,
   "max_uploads": 100,
