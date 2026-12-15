@@ -8,6 +8,7 @@ local glyphs = {
   bluetooth = "bluetooth",
   monitor = "device-tv",
   speakers = "device-speaker",
+  stream = "cast",
   mic = "microphone",
 }
 

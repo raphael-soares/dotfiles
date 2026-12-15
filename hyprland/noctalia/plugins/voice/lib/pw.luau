@@ -12,8 +12,13 @@ local function ours(name)
   return name:find("^voice%.") or name:find("^sink%-sunshine")
 end
 
+pw.STREAM_SINK = "sink-sunshine-stereo"
+
 function pw.kind(n)
   local name = n.name
+  if name == pw.STREAM_SINK then
+    return "stream"
+  end
   if name:find("^bluez_") then
     return "bluetooth"
   end
@@ -154,10 +159,16 @@ function pw.snapshot(dump)
   return audio
 end
 
+-- Sunshine keeps its sinks loaded and makes the stereo one the default while a client is
+-- connected; it is offered only then, or while the other machine is watching (streamPeer),
+-- so picking a headset mid-stream keeps the way back.
 function pw.sinkChoices(audio)
   local out = {}
   for _, s in ipairs(audio.sinks) do
     if s.name:find("^alsa_") or s.name:find("^bluez_") then
+      table.insert(out, s)
+    elseif s.name == pw.STREAM_SINK and (audio.streamPeer or audio.defaultSink == s.name) then
+      s.description = (audio.streamPeer or "Remote") .. " (stream)"
       table.insert(out, s)
     end
   end
