@@ -3,6 +3,7 @@
 #   show  show or hide the peer's screen (SUPER + grave)
 #   stop  end the stream, whichever side this is
 #   swap  turn it around: the watching side becomes the watched one
+#   noctalia ARGS  run `noctalia ARGS` on the peer (the volume keys while its screen is shown)
 set -euo pipefail
 
 dir=${XDG_RUNTIME_DIR:?}/remote
@@ -11,7 +12,8 @@ toggle='require("remote").toggle()'
 
 at_peer() {
   local rc=0
-  ssh -o BatchMode=yes -o ConnectTimeout=3 "$peer" "$@" || rc=$?
+  ssh -o BatchMode=yes -o ConnectTimeout=3 \
+    -o ControlMaster=auto -o ControlPath="$dir/ssh-%C" -o ControlPersist=60 "$peer" "$@" || rc=$?
   if ((rc == 255)); then
     echo "Could not reach $peer over SSH" >&2
     exit 1
@@ -44,6 +46,7 @@ elif [[ -e $dir/serving ]]; then
 fi
 
 case ${1:-}:$side in
+  noctalia:*) at_peer "XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=wayland-1 noctalia ${*:2}" ;;
   show:*) here_toggle ;;
   stop:serving) at_peer pkill -x moonlight || true ;;
   stop:*) close_here ;;
@@ -57,5 +60,5 @@ case ${1:-}:$side in
     peer_toggle
     ;;
   swap:idle) echo "No stream to turn around" >&2; exit 1 ;;
-  *) echo "usage: remote-control show|stop|swap" >&2; exit 2 ;;
+  *) echo "usage: remote-control show|stop|swap|noctalia ARGS" >&2; exit 2 ;;
 esac
