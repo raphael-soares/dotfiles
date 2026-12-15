@@ -135,23 +135,27 @@ function onInternalClicked()
 end
 
 render = function()
-  -- A single strong highlight: the cursor. The active mode is outlined.
+  -- The cursor is the selected row; the active mode carries the check.
   local buttons = {}
   for i, m in ipairs(MODES) do
     buttons[i] = ui.button({
-      text = i .. ". " .. tr("panel." .. m),
+      text = tr("panel." .. m),
       glyph = GLYPHS[i],
       contentAlign = "start",
       controlSize = "lg",
-      variant = cursor == i and "primary" or (st.mode == m and "outline" or "ghost"),
+      selected = cursor == i,
       enabled = modeEnabled(m),
       onClick = CLICKS[i],
     })
+    buttons[i] = ui.row({ key = m, align = "center", gap = 8 }, {
+      ui.column({ flexGrow = 1 }, { buttons[i] }),
+      st.mode == m and ui.glyph({ name = "check", size = 18, color = "primary" }) or ui.box({ width = 18, height = 18 }),
+    })
   end
 
-  panel.render(ui.column({ gap = 12, padding = 4 }, {
+  panel.render(ui.column({ gap = 8, padding = 4 }, {
     layout.header(tr("panel.title")),
-    layout.card("modes", buttons),
+    ui.column({ gap = 8 }, buttons),
   }))
 end
 
