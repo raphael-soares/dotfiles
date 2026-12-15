@@ -2,11 +2,11 @@
 local State = {}
 
 function State.initial()
-  return { mode = "ptt", muted = false, talking = false }
+  return { mode = "ptt", talking = false }
 end
 
 local function copy(s)
-  return { mode = s.mode, muted = s.muted, talking = s.talking }
+  return { mode = s.mode, talking = s.talking }
 end
 
 function State.apply(s, event)
@@ -17,15 +17,8 @@ function State.apply(s, event)
     end
   elseif event == "talk-release" then
     n.talking = false
-  elseif event == "mute" then
-    -- Push to Talk is already silent until the key is held, so mute only exists in Open Mic.
-    if n.mode ~= "open" then
-      return s
-    end
-    n.muted = not n.muted
   elseif event == "mode" then
     n.mode = n.mode == "ptt" and "open" or "ptt"
-    n.muted = false
     n.talking = false
   elseif event == "reset" then
     return State.initial()
@@ -36,20 +29,17 @@ function State.apply(s, event)
 end
 
 function State.micOpen(s)
-  return not s.muted and (s.mode == "open" or s.talking)
+  return s.mode == "open" or s.talking
 end
 
 function State.label(s)
-  if s.muted then
-    return { text = "Muted", tone = "muted", returnLive = true }
-  end
   if s.mode == "open" then
-    return { text = "LIVE", tone = "live", returnLive = false }
+    return { text = "LIVE", tone = "live" }
   end
   if s.talking then
-    return { text = "Talking", tone = "live", returnLive = false }
+    return { text = "Talking", tone = "live" }
   end
-  return { text = "Push to Talk", tone = "idle", returnLive = false }
+  return { text = "Push to Talk", tone = "idle" }
 end
 
 function State.osd(prev, next)

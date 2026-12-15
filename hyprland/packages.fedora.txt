@@ -16,6 +16,7 @@ gvfs-smb
 seahorse
 gnome-disk-utility
 pavucontrol
+cava
 ddcutil
 adw-gtk3-theme
 papirus-icon-theme

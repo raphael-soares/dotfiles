@@ -5,7 +5,6 @@ org.gnome.Showtime
 org.gnome.TextEditor
 org.gnome.Calculator
 io.missioncenter.MissionCenter
-com.github.wwmm.easyeffects
 https://raphael-soares.github.io/syncfast/io.github.raphael_soares.syncfast.flatpakref
 io.github.kolunmi.Bazaar
 com.discordapp.Discord
