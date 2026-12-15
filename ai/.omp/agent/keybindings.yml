@@ -2,3 +2,4 @@ app.plan.toggle:
   - Shift+Tab
   - Alt+Shift+P
 app.thinking.cycle: Alt+Shift+T
+app.stt.pushToTalk: "Alt+`"

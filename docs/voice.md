@@ -8,11 +8,11 @@ virtual nodes, so changing headsets never means editing config.
 
 | Key | Does |
 | --- | --- |
-| ALT+F1 (hold) | Push to talk: the mic is open while held, plus a 200 ms tail |
-| ALT+F3 | Switch between Push to talk and Open mic |
+| F1 (hold) | Push to talk: the mic is open while held, plus a 200 ms tail |
+| ALT+F1 | Switch between Push to talk and Open mic |
 
 The bar's Voice panel does the same with the mouse; right-clicking the mic icon
-switches the mode like ALT+F3.
+switches the mode like ALT+F1.
 
 ## States
 
