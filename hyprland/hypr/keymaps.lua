@@ -92,9 +92,9 @@ require("volume_keys")()
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd(ipc .. "brightness-up"))
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(ipc .. "brightness-down"))
 
--- SUPER+P opens the picker (raphael/hypr-displays plugin).
+-- SUPER+O opens the picker (raphael/hypr-displays plugin).
 hl.bind(
-  mainMod .. " + P",
+  mainMod .. " + O",
   hl.dsp.exec_cmd(
     "noctalia msg plugin raphael/hypr-displays:modes all next; noctalia msg panel-open raphael/hypr-displays:modes"
   )
@@ -104,6 +104,16 @@ hl.bind(
 -- focused window selected.
 hl.bind("Print", hl.dsp.exec_cmd("screenshot"))
 hl.bind("ALT + Print", hl.dsp.exec_cmd("screenshot window"))
+
+-- SUPER+P prints the focused monitor straight to ~/Pictures/Screenshots, also inside games.
+hl.bind(
+  mainMod .. " + P",
+  hl.dsp.exec_cmd(
+    [[sh -c 'f=~/Pictures/Screenshots/Screenshot_$(date +%Y%m%d_%H%M%S).png; grim -o "$(hyprctl monitors -j | jq -r ".[] | select(.focused).name")" "$f" && notify-send "Screenshot" "$f"']]
+  ),
+  { dont_inhibit = true }
+)
+hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("screenshot"))
 
 local voice = "noctalia msg plugin raphael/voice:core all "
 hl.bind("ALT + F1", hl.dsp.exec_cmd(voice .. "talk-press"), { non_consuming = true })
