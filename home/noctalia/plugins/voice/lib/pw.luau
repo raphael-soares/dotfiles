@@ -100,7 +100,8 @@ function pw.snapshot(dump)
             table.insert(a.ids, o.id)
           end
         end
-      elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr") then
+      elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr")
+        and p["application.name"] ~= "voice-meter" then
         table.insert(audio.listeners, pw.displayName(p["application.name"] or name))
       end
     end

@@ -89,6 +89,7 @@ local dump = {
   node(12, "easyeffects_source", "Audio/Source/Virtual"),
   node(13, "alsa_input.pci.monitor", "Audio/Source"),
   node(14, "Discord", "Stream/Input/Audio", { ["application.name"] = "Discord" }),
+  node(18, "voice-meter", "Stream/Input/Audio", { ["application.name"] = "voice-meter" }),
   { id = 15, type = "PipeWire:Interface:Metadata" },
 }
 
@@ -134,4 +135,4 @@ assert(#grouped.groups[1].apps == 1 and grouped.groups[1].apps[1].key == "a", "g
 assert(#grouped.groups[2].apps == 0, "chat empty")
 assert(grouped.groups[4].apps[1].key == "b", "system holds zen")
 assert(#grouped.other == 2, "device and unlinked apps go to other")
-assert(audio.listeners[1] == "Discord", "listener names pass through displayName")
+assert(#audio.listeners == 1 and audio.listeners[1] == "Discord", "the panel meter is not a listener")

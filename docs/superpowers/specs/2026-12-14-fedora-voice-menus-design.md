@@ -43,7 +43,7 @@ menu holds what is used every day, the rest sits one step away.
 | Shortcuts sit in muted text at the right of their action (Push to Talk `Alt F1`, Open Mic, mode switch `Alt F3`, Mute `Alt F2`); the key-hint footer goes | macOS menu convention |
 | Voice opens with a state block: mic glyph in a circle colored by state, mode as title, one hint line ("Hold Alt F1 to talk"); the mic level is a thin ring around the circle | State as an object, not a sentence |
 | "In use by Discord, Overwatch" appears only when something records the mic, with a small mic glyph; hidden otherwise | Apple hides the line when nobody listens |
-| Section titles are small muted caps (OUTPUT, INPUT, MODE), not accent-colored | Accent is reserved for state and selection |
+| Visuals follow Noctalia's own panels (control center Audio, Bluetooth): primary panel title, bordered cards with a bold title and subtitle, list items on a raised fill | The owner wants the macOS flow with Noctalia's look |
 | The fullscreen overlay becomes a small capsule with a mic glyph, red while the mic is open, gone when closed | Red dot reads as screen recording |
 | Bar widget click actions move from `home/noctalia/machine.toml` to the plugin manifest's `[widget.actions]` | Their proper home; panels still open next to the icon |
 

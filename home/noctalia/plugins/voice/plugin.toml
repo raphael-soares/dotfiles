@@ -22,7 +22,7 @@ id = "sound-panel"
 entry = "sound-panel.luau"
 width = 420
 height = "content"
-max_height = 620
+max_height = 800
 placement = "attached"
 open_near_click = true
 
@@ -35,7 +35,7 @@ id = "voice-panel"
 entry = "voice-panel.luau"
 width = 360
 height = "content"
-max_height = 480
+max_height = 640
 placement = "attached"
 open_near_click = true
 
