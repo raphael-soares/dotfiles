@@ -19,24 +19,17 @@ expect(run(), "Push to Talk", false, "initial")
 expect(run("talk-press"), "Talking", true, "press in PTT")
 expect(run("talk-press", "talk-release"), "Push to Talk", false, "release in PTT")
 
-expect(run("mute"), "Muted · Push to Talk", false, "mute in PTT")
-expect(run("mute", "talk-press"), "Muted · Push to Talk", false, "press while muted")
-expect(run("mute", "talk-release"), "Muted · Push to Talk", false, "release while muted")
+expect(run("mute"), "Push to Talk", false, "mute does nothing in push to talk")
+expect(run("mute", "talk-press"), "Talking", true, "push to talk still works after a mute press")
 
 local mutedOpen = run("mode", "mute")
-expect(mutedOpen, "Muted · Open Mic", false, "mute in open")
-assert(State.label(mutedOpen).returnLive == true, "Muted · Open must warn")
-assert(State.label(run("mute")).returnLive == false, "Muted · PTT must not warn")
+expect(mutedOpen, "Muted", false, "mute in open")
+assert(State.label(mutedOpen).returnLive == true, "muted open mic warns that unmute is live")
 expect(run("mode", "mute", "mute"), "LIVE", true, "unmute returns to open")
-expect(run("mute", "mute"), "Push to Talk", false, "unmute returns to ptt")
+expect(run("mode", "mute", "talk-press"), "Muted", false, "push to talk key does nothing while muted")
 
-expect(run("mute", "mode"), "Muted · Open Mic", false, "mode while muted changes return mode")
-expect(run("mute", "mode", "mute"), "LIVE", true, "unmute after mode while muted")
-
-local s = run("talk-press", "mute")
-expect(s, "Muted · Push to Talk", false, "mute while talking")
-assert(s.talking == false, "mute drops the hold")
-expect(run("talk-press", "mute", "mute"), "Push to Talk", false, "unmute after mute while talking")
+expect(run("mode", "mute", "mode"), "Push to Talk", false, "leaving open mic drops the mute")
+expect(run("mode", "mute", "mode", "mode"), "LIVE", true, "coming back to open mic is unmuted")
 
 expect(run("talk-press", "mode"), "LIVE", true, "mode while talking")
 expect(run("talk-press", "mode", "talk-release"), "LIVE", true, "release after mode while talking")
@@ -47,7 +40,7 @@ local function same(a, b)
   return a.mode == b.mode and a.muted == b.muted and a.talking == b.talking
 end
 assert(same(run("mode", "reset"), State.initial()), "reset from LIVE")
-assert(same(run("mode", "mute", "reset"), State.initial()), "reset from Muted · Open")
+assert(same(run("mode", "mute", "reset"), State.initial()), "reset from Muted")
 assert(same(run("talk-press", "reset"), State.initial()), "reset while talking")
 
 local base = State.initial()
@@ -57,8 +50,8 @@ State.apply(base, "mode")
 assert(base.mode == "ptt", "apply must not mutate its input")
 
 assert(State.osd(run(), run("talk-press")) == "Microphone: Talking", "osd talking")
-assert(State.osd(run("mute"), run("mute", "mode")) == "Microphone: Muted · Open Mic", "osd mode while muted")
-assert(State.osd(run("mute"), run("mute", "talk-press")) == nil, "osd no change")
+assert(State.osd(run("mode"), run("mode", "mute")) == "Microphone: Muted", "osd mute")
+assert(State.osd(run(), run("mute")) == nil, "osd no change")
 assert(State.osd(run("mode", "mute"), run("mode", "mute", "mute")) == "Microphone: LIVE", "osd unmute into live")
 
 local pw = dofile(repo .. "/home/noctalia/plugins/voice/lib/pw.luau")

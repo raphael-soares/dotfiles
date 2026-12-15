@@ -12,16 +12,20 @@ end
 function State.apply(s, event)
   local n = copy(s)
   if event == "talk-press" then
-    if not n.muted and n.mode == "ptt" then
+    if n.mode == "ptt" then
       n.talking = true
     end
   elseif event == "talk-release" then
     n.talking = false
   elseif event == "mute" then
+    -- Push to Talk is already silent until the key is held, so mute only exists in Open Mic.
+    if n.mode ~= "open" then
+      return s
+    end
     n.muted = not n.muted
-    n.talking = false
   elseif event == "mode" then
     n.mode = n.mode == "ptt" and "open" or "ptt"
+    n.muted = false
     n.talking = false
   elseif event == "reset" then
     return State.initial()
@@ -37,8 +41,7 @@ end
 
 function State.label(s)
   if s.muted then
-    local open = s.mode == "open"
-    return { text = open and "Muted · Open Mic" or "Muted · Push to Talk", tone = "muted", returnLive = open }
+    return { text = "Muted", tone = "muted", returnLive = true }
   end
   if s.mode == "open" then
     return { text = "LIVE", tone = "live", returnLive = false }

@@ -108,9 +108,8 @@ easyeffects_source --> Mic (virtual source, carries the mute) --> Discord, Overw
 
 | State | Mic | Bar icon | Color |
 |---|---|---|---|
-| Muted (return mode PTT) | closed | `Muted · Push to Talk` | gray |
-| Muted (return mode Open) | closed | `Muted · Open Mic` | gray, "Open" red |
-| PTT | closed | `Push to Talk` | normal |
+| Muted (Open Mic only) | closed | `Muted` | faded red: unmute goes live |
+| Push to Talk | closed | `Push to Talk` | normal |
 | Talking | open while ALT+F1 held | `Talking` | red |
 | LIVE (open mic) | open | `LIVE` | red, filled |
 
@@ -118,9 +117,9 @@ easyeffects_source --> Mic (virtual source, carries the mute) --> Discord, Overw
 
 | Key | Action |
 |---|---|
-| ALT+F1 hold | talk while held in PTT. Releasing **either** ALT or F1 closes the mic. Mic closes about 200 ms after release, to avoid cutting the last word. Does nothing while muted. |
-| ALT+F2 | toggle mute. Unmute returns to the previous mode (PTT or Open). |
-| ALT+F3 | toggle mode PTT / Open. While muted it changes the return mode without unmuting. |
+| ALT+F1 hold | talk while held in Push to Talk. Releasing **either** ALT or F1 closes the mic. Mic closes about 200 ms after release, to avoid cutting the last word. Does nothing in Open Mic. |
+| ALT+F2 | toggle mute, in Open Mic only. Push to Talk is already silent until the key is held, so there it does nothing. |
+| ALT+F3 | toggle mode Push to Talk / Open Mic. Changing mode always clears the mute. |
 
 - At login: PTT, not muted, mic closed.
 - Every state change: short sound and the Noctalia OSD (`Mic: LIVE`,
@@ -133,7 +132,7 @@ easyeffects_source --> Mic (virtual source, carries the mute) --> Discord, Overw
 
 - "Mic open" means the `Mic` node's mute flag is off; "closed" means it is on.
   Volume is not used for muting. *Designer's call.*
-- The plugin owns mode (PTT or Open), muted, and the return mode; it writes
+- The plugin owns mode (Push to Talk or Open Mic) and muted; it writes
   them to a small state file under `$XDG_RUNTIME_DIR` so a hot reload keeps the
   UI right. PipeWire's mute flag is the truth for "open or closed". *Designer's
   call.*

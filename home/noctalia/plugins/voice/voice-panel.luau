@@ -8,7 +8,7 @@ local meterOn = false
 
 local function headline(mic)
   if mic.muted then
-    return "Muted", mic.mode == "open" and "Unmute returns to Open Mic" or "Unmute returns to Push to Talk"
+    return "Muted", "Unmute and everyone hears you"
   end
   if mic.mode == "open" then
     return "Open Mic", "Everyone can hear you"
@@ -33,9 +33,9 @@ local function stateCard(mic)
       ui.label({ text = title, fontSize = 15, fontWeight = "bold", color = color }),
       ui.label({ text = hint, fontSize = 12, color = "on_surface_variant" }),
     }),
-    ui.button({ glyph = mic.muted and "microphone-off" or "microphone", controlSize = "sm",
+    mic.mode == "open" and ui.button({ glyph = mic.muted and "microphone-off" or "microphone", controlSize = "sm",
       variant = mic.muted and "destructive" or "ghost", tooltip = mic.muted and "Unmute  Alt F2" or "Mute  Alt F2",
-      onClick = function() request("mute") end }),
+      onClick = function() request("mute") end }) or nil,
   }) }, mic.open and "error" or nil)
 end
 
@@ -72,17 +72,10 @@ local function render()
     stateCard(mic),
     rows.section({ key = "mode", title = "Mode",
       trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      rows.picker({ key = "modes", glyph = mic.muted and "microphone-off" or (open and "broadcast" or "hand-finger"), options = { "Push to Talk", "Open Mic", "Muted" },
-        selectedIndex = mic.muted and 2 or (open and 1 or 0),
+      rows.picker({ key = "modes", glyph = open and "broadcast" or "hand-finger", options = { "Push to Talk", "Open Mic" },
+        selectedIndex = open and 1 or 0,
         onChange = function(index)
-          local value = ({ "ptt", "open", "muted" })[tonumber(index) + 1]
-          if value == "muted" then
-            if not mic.muted then request("mute") end
-            return
-          end
-          -- While muted, mode only changes what unmute returns to, so set it first.
-          if (value == "open") ~= open then request("mode") end
-          if mic.muted then request("mute") end
+          if (tonumber(index) == 1) ~= open then request("mode") end
         end }),
     }),
     rows.section({ key = "input", title = "Input" }, inputRows),
