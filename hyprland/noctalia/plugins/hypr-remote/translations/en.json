@@ -1,12 +1,9 @@
 {
   "panel": {
-    "title": "Remote",
-    "show": "Show",
-    "hide": "Hide",
-    "swap": "Swap",
-    "stop": "End the stream",
-    "watching": "{peer} is watching",
-    "showing": "{peer}"
+    "show": "Show {peer}",
+    "hide": "Hide {peer}",
+    "swap": "Swap sides",
+    "stop": "End the stream"
   },
   "notify": {
     "title": "Remote access"

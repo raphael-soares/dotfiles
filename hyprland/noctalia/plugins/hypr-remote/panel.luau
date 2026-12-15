@@ -41,25 +41,23 @@ end
 local function render()
 	local s = side()
 	shown = state()
-	local body = {}
+	local rows = {}
+	local function row(key, glyph, label, action)
+		table.insert(rows, ui.button({ key = key, text = label, glyph = glyph, contentAlign = "start", controlSize = "lg",
+			onClick = function() run(action) end }))
+	end
+	if s == "viewing" then
+		local visible = noctalia.fileExists(DIR .. "shown")
+		row("show", visible and "eye-off" or "eye", text(visible and "panel.hide" or "panel.show"), "show")
+	end
 	if s ~= "idle" then
-		local buttons = {}
-		if s == "viewing" then
-			local visible = noctalia.fileExists(DIR .. "shown")
-			table.insert(buttons, ui.button({ text = tr(visible and "panel.hide" or "panel.show"),
-				glyph = visible and "eye-off" or "eye", flexGrow = 1, onClick = function() run("show") end }))
-		end
-		table.insert(buttons, ui.button({ text = tr("panel.swap"), glyph = "arrows-exchange", flexGrow = 1,
-			onClick = function() run("swap") end }))
-		body = { layout.section({ key = "stream", title = text(s == "serving" and "panel.watching" or "panel.showing"),
-			trailing = ui.button({ glyph = "plug-connected-x", controlSize = "sm", variant = "ghost", tooltip = tr("panel.stop"),
-				onClick = function() run("stop") end }) }, { ui.row({ gap = 8 }, buttons) }) }
+		row("swap", "arrows-exchange", tr("panel.swap"), "swap")
+		row("stop", "plug-connected-x", tr("panel.stop"), "stop")
 	end
-	local children = { layout.header(tr("panel.title")) }
-	for _, c in ipairs(body) do
-		table.insert(children, c)
-	end
-	panel.render(ui.column({ gap = 12, padding = 4 }, children))
+	panel.render(ui.column({ gap = 8, padding = 4 }, {
+		layout.header(peer()),
+		ui.column({ gap = 8 }, rows),
+	}))
 end
 
 function onOpen(_context)
