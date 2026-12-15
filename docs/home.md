@@ -60,19 +60,19 @@ read grant, `flatpak override --user --filesystem=<folder>:ro
 io.github.raphael_soares.syncfast`, which syncfast prints when the folder is
 out of its sight.
 
-## Local home
 
 |Folder|Holds|Where|
 |---|---|---|
 |`~/Documents`|link to `~/Drive/Documents`|both|
 |`~/Downloads`|the browser's inbox; the daily triage empties it|both|
 |`~/Pictures`|`Screenshots`, `Icons`, `Wallpaper` (link to `~/Drive/Personal/Wallpaper`)|both|
-|`~/Videos`|`Recordings` (screen recordings)|both|
+|`~/Videos`|`Recordings` (screen recordings, OBS and GSR, both machines), `Clips` (GSR replay saves, fedora only)|both|
 |`~/Code/<Area>/[<system>/]<repo>`|every git repo; git is the sync. TEAjudo's monorepo is `~/Code/TEAjudo/teajudo`|both|
 |`~/Creative`|`Projects/<Area>/<project>/` (video, audio, art and brand together), `Library/` (third-party assets), `Styles/` (own identities), `Archive/`|home PC|
 |`~/Studio`|music production: samples, presets, projects|home PC|
 |`~/Games`|what is downloaded by hand: `PC`, `Switch`, `ROMs/<console>`; Steam stays in `~/.local/share/Steam`|home PC|
 |`~/Media`|consumption, one folder per type: `Movies`, `Shows` (series and anime), `Books`, `Downloads`; one tree so Radarr and Sonarr can hardlink|home PC|
+- Captures use one name pattern, the local time: `Screenshot_AAAAMMDD_HHMMSS.png` in `~/Pictures/Screenshots`, `Recording_AAAAMMDD_HHMMSS.mp4` in `~/Videos/Recordings`, `Clip_AAAAMMDD_HHMMSS.mp4` in `~/Videos/Clips`. OBS keeps its own config per machine, so set `FilenameFormatting` there to match.
 
 - Worktrees only in `~/.workmux`. `~/.dotfiles` stays where it is (dotter's path).
 - What is done in a local folder moves to its `Archive/`. Never a hidden folder.
