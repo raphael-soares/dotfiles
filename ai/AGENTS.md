@@ -46,6 +46,17 @@ Superpowers, e as preferências do dono que vencem as skills dele ficam em
   vai no cofre, pasta `Dotfiles` (`secrets put`), login no cofre (skill
   `cofre`), segredo de projeto no gerenciador do projeto (TEAjudo: SSM da AWS).
 
+## Idioma
+
+**Regra inquebrável: tudo que você produz é em inglês**, salvo duas exceções.
+Vale para configuração, nome de arquivo, nó, canal ou dispositivo, texto de
+interface (widget, painel, notificação, OSD), comentário, commit, PR, issue e
+doc. As exceções:
+
+- A conversa com o dono, que segue em português.
+- Projetos de programação de trabalho ou de terceiros com idioma próprio
+  (TEAjudo, Unimed e afins): siga o idioma que o repositório já usa.
+
 ## Escrita
 
 Vale para chat, commit, PR, README, doc e comentário.

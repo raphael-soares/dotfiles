@@ -8,6 +8,7 @@ default_target_type = "symbolic"
 "terminal/env/session.conf" = "~/.config/environment.d/99-session.conf"
 "terminal/aws/config" = "~/.config/aws/config"
 "terminal/bin" = "~/.local/bin"
+"terminal/ssh/keepalive.conf" = "~/.ssh/config.d/keepalive.conf"
 "terminal/git/gitconfig" = "~/.config/git/config"
 "terminal/git/ignore" = "~/.config/git/ignore"
 "terminal/starship/starship.toml" = "~/.config/starship.toml"
@@ -83,6 +84,10 @@ default_target_type = "symbolic"
 "home/noctalia/fedora-symbolic.svg" = "~/.config/noctalia/icons/fedora-symbolic.svg"
 "home/syncfast/config.toml" = "~/.config/syncfast/config.toml"
 "home/openrgb/OFF.orp" = "~/.config/OpenRGB/OFF.orp"
+"home/noctalia/plugins/voice" = { type = "symbolic", target = "~/.config/noctalia-plugins/voice", recurse = false }
+"home/audio/pipewire/60-voice-nodes.conf" = "~/.config/pipewire/pipewire.conf.d/60-voice-nodes.conf"
+"home/audio/wireplumber/60-voice-default-channel.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf"
+"home/audio/wireplumber/scripts/voice-default-channel.lua" = "~/.local/share/wireplumber/scripts/voice-default-channel.lua"
 
 [media.files]
 "media/compose.yaml" = { type = "symbolic", target = "~/.config/media/compose.yaml" }

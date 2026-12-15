@@ -13,9 +13,35 @@
 	editor = nvim
 [merge]
     tool = nvimdiff
-    conflictstyle = diff3
+    conflictstyle = zdiff3
 [mergetool]
     prompt = false
     keepBackup = false
 [mergetool "nvimdiff"]
     layout = "LOCAL,BASE,REMOTE / MERGED"
+[init]
+	defaultBranch = main
+[rerere]
+	enabled = true
+	autoupdate = true
+[rebase]
+	autosquash = true
+	updateRefs = true
+[push]
+	autoSetupRemote = true
+[fetch]
+	prune = true
+[diff]
+	algorithm = histogram
+	colorMoved = plain
+	mnemonicPrefix = true
+[branch]
+	sort = -committerdate
+[tag]
+	sort = -version:refname
+[column]
+	ui = auto
+[commit]
+	verbose = true
+[help]
+	autocorrect = prompt

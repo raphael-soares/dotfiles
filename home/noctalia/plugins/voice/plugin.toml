@@ -1,0 +1,73 @@
+id = "raphael/voice"
+name = "Voice"
+version = "1.0.0"
+plugin_api = 60
+author = "raphael"
+license = "MIT"
+icon = "microphone"
+description = "Push to talk, open mic and mute for the voice chat, plus the Game, Chat, Media and System channels."
+tags = ["audio", "bar", "panel"]
+dependencies = ["pactl", "pw-dump", "pw-metadata", "jq"]
+
+[[service]]
+id = "core"
+entry = "core.luau"
+
+[[widget]]
+id = "sound"
+entry = "sound-widget.luau"
+
+  [widget.actions]
+  left = "panel-toggle raphael/voice:sound-panel"
+
+[[panel]]
+id = "sound-panel"
+entry = "sound-panel.luau"
+width = 400
+height = "content"
+max_height = 800
+placement = "floating"
+open_near_click = true
+
+[[widget]]
+id = "voice"
+entry = "voice-widget.luau"
+
+  [widget.actions]
+  left = "panel-toggle raphael/voice:voice-panel"
+
+[[panel]]
+id = "voice-panel"
+entry = "voice-panel.luau"
+width = 400
+height = "content"
+max_height = 640
+placement = "floating"
+open_near_click = true
+
+# Per-app volume and routing live here, opened from the control center, so the bar panels stay short.
+[[shortcut]]
+id = "mixer"
+entry = "mixer-shortcut.luau"
+
+[[panel]]
+id = "mixer-panel"
+entry = "mixer-panel.luau"
+width = 880
+height = 522
+placement = "floating"
+position = "bottom_center"
+
+# Shown above fullscreen games while the mic is open.
+[[layer]]
+id = "mic-indicator"
+entry = "mic-indicator.luau"
+layer = "overlay"
+anchors = ["top", "right"]
+width = 40
+height = 24
+margins = { top = 12, right = 12, bottom = 0, left = 0 }
+exclusive_zone = 0
+keyboard = "none"
+click_through = true
+output = "all"
