@@ -17,6 +17,9 @@ entry = "core.luau"
 id = "sound"
 entry = "sound-widget.luau"
 
+  [widget.actions]
+  left = "panel-toggle raphael/voice:sound-panel"
+
 [[panel]]
 id = "sound-panel"
 entry = "sound-panel.luau"
@@ -30,6 +33,9 @@ open_near_click = true
 id = "voice"
 entry = "voice-widget.luau"
 
+  [widget.actions]
+  left = "panel-toggle raphael/voice:voice-panel"
+
 [[panel]]
 id = "voice-panel"
 entry = "voice-panel.luau"
@@ -41,12 +47,12 @@ open_near_click = true
 
 # Shown above fullscreen games while the mic is open.
 [[layer]]
-id = "live-dot"
-entry = "live-dot.luau"
+id = "mic-indicator"
+entry = "mic-indicator.luau"
 layer = "overlay"
 anchors = ["top", "right"]
-width = 14
-height = 14
+width = 40
+height = 24
 margins = { top = 12, right = 12, bottom = 0, left = 0 }
 exclusive_zone = 0
 keyboard = "none"

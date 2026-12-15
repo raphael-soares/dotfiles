@@ -16,7 +16,7 @@ The bar's Voice panel does the same with the mouse.
 
 ## States
 
-| Bar shows | Mic | Meaning |
+| Mic icon tooltip | Mic | Meaning |
 | --- | --- | --- |
 | PTT | closed | Push to talk, waiting |
 | Talking | open | Push to talk, key held |
@@ -25,8 +25,8 @@ The bar's Voice panel does the same with the mouse.
 | Muted · Open | closed | Muted, returns to open mic (the word Open is red) |
 
 The desktop starts in Push to talk, unmuted. While muted, ALT+F3 changes what
-unmute returns to and ALT+F1 does nothing. A red dot in the top right corner
-shows over fullscreen games whenever the mic is open.
+unmute returns to and ALT+F1 does nothing. A small red capsule with a mic in the top
+right corner shows over fullscreen games whenever the mic is open.
 
 ## Where things live
 

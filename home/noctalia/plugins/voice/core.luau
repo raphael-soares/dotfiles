@@ -29,9 +29,9 @@ local function setMic(next)
     run({ "pactl", "set-source-mute", "voice.mic", open and "0" or "1" })
     noctalia.sound.play(open and "on" or "off")
     if open then
-      noctalia.layer.show("live-dot")
+      noctalia.layer.show("mic-indicator")
     else
-      noctalia.layer.hide("live-dot")
+      noctalia.layer.hide("mic-indicator")
     end
   elseif prev.mode ~= mic.mode or prev.muted ~= mic.muted then
     noctalia.sound.play(mic.muted and "off" or "on")
