@@ -61,9 +61,13 @@ server and fails that one call with "Open <path> to continue".
 
 ## Add an app
 
-Install it with the ArtCraft Launcher, add one line to `creative/apps` (the fields
-come from `<app>-cli mcp --help`), run `dotter deploy`, then `/mcp reload` in omp.
-An app installed after the deploy only shows up in omp after the next deploy.
+Install it with the ArtCraft Launcher or
+`flatpak install --user artcraft-oci ai.storyteller.<app>` (the remote is
+`https://getartcraft.com/artcraft-oci.flatpakrepo`), add one line to
+`creative/apps` (the fields come from `<app>-cli mcp --help`), run
+`dotter deploy`, then `/mcp reload` in omp. An app installed after the deploy
+only shows up in omp after the next deploy. The `artcraft` skill covers every
+app; a new one needs no skill of its own.
 
 ## Close and reopen
 
