@@ -795,6 +795,9 @@ type = "raphael/voice:sound"
 color = "on_surface"
 detached_panel = true
 drawer = true
+# Desktop entry icons: the clients ship their own artwork, the launchers point at the official one.
+icon_type = "desktop"
+icon_override_blacklist = ["syncfast"]
 
 [widget.voice]
 type = "raphael/voice:voice"

@@ -14,5 +14,11 @@
   },
   "media": {
     "showStatusOnDockIcon": true
+  },
+  "tray": {
+    "enabled": true,
+    "icon": "/home/raphael/.local/share/icons/hicolor/256x256/apps/microsoft-teams.png",
+    "iconType": "default",
+    "useMutationTitleLogic": true
   }
 }
