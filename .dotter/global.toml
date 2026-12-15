@@ -79,6 +79,7 @@ default_target_type = "symbolic"
 "work/teams/flatpak-override" = "~/.local/share/flatpak/overrides/com.github.IsmaelMartinez.teams_for_linux"
 "work/teams/idle-state" = "~/.local/state/teams-presence/idle-state"
 "work/teams/teams-for-linux.desktop" = "~/.local/share/applications/teams-for-linux.desktop"
+"work/teams/hide-flatpak-entry.desktop" = "~/.local/share/applications/com.github.IsmaelMartinez.teams_for_linux.desktop"
 "work/teams/microsoft-teams.svg" = "~/.local/share/icons/hicolor/scalable/apps/microsoft-teams.svg"
 "work/teams/microsoft-teams.png" = "~/.local/share/icons/hicolor/256x256/apps/microsoft-teams.png"
 "ai/.omp/overlays" = { type = "symbolic", target = "~/.omp/overlays", recurse = false }
