@@ -83,6 +83,7 @@ local dump = {
   node(13, "alsa_input.pci.monitor", "Audio/Source"),
   node(14, "Discord", "Stream/Input/Audio", { ["application.name"] = "Discord" }),
   node(18, "voice-meter", "Stream/Input/Audio", { ["application.name"] = "voice-meter" }),
+  node(19, "voice-mixer-meter", "Stream/Input/Audio", { ["application.name"] = "voice-mixer-meter" }),
   { id = 15, type = "PipeWire:Interface:Metadata" },
 }
 
@@ -114,20 +115,6 @@ assert(pw.displayName("jellyfin-desktop") == "Jellyfin Desktop", "dashed")
 assert(pw.displayName("WEBRTC VoiceEngine") == "WEBRTC VoiceEngine", "already human")
 assert(pw.displayName("Discord") == "Discord", "plain")
 
-local grouped = pw.groupApps({
-  channels = audio.channels,
-  apps = {
-    { key = "a", label = "Overwatch", channel = "voice.game", ids = { 20 } },
-    { key = "b", label = "Zen", channel = "voice.system", ids = { 21 } },
-    { key = "c", label = "Mpv", channel = "alsa_output.usb-Fuxi-H3-00.analog-stereo", ids = { 22 } },
-    { key = "d", label = "Idle", ids = { 23 } },
-  },
-})
-assert(#grouped.groups == 4 and grouped.groups[1].channel.name == "voice.game", "groups keep channel order")
-assert(#grouped.groups[1].apps == 1 and grouped.groups[1].apps[1].key == "a", "game holds overwatch")
-assert(#grouped.groups[2].apps == 0, "chat empty")
-assert(grouped.groups[4].apps[1].key == "b", "system holds zen")
-assert(#grouped.other == 2, "device and unlinked apps go to other")
 assert(#audio.listeners == 1 and audio.listeners[1] == "Discord", "the panel meter is not a listener")
 
 assert(pw.displayName("tv.plex.Plex") == "Plex", "reverse dns with a country or short tld")
@@ -145,9 +132,6 @@ local routed = pw.snapshot({
   node(32, "spotify", "Stream/Output/Audio", { ["application.name"] = "Spotify" }),
   node(33, "zen-a", "Stream/Output/Audio", { ["application.name"] = "Zen" }),
   node(34, "zen-b", "Stream/Output/Audio", { ["application.name"] = "Zen" }),
-  { id = 35, type = "PipeWire:Interface:Node", info = { props = { ["node.name"] = "mpv",
-    ["media.class"] = "Stream/Output/Audio", ["application.name"] = "mpv" },
-    params = { Props = { { channelVolumes = { 0.125, 0.125 } } } } } },
   link(32, 30),
   link(31, 5),
   link(34, 6),
@@ -156,28 +140,8 @@ local byKey = {}
 for _, a in ipairs(routed.apps) do
   byKey[a.key] = a
 end
-assert(#routed.apps == 3 and not byKey["spotifast.soloist.abc.output"], "a filter's output half is not an app")
+assert(#routed.apps == 2 and not byKey["spotifast.soloist.abc.output"], "a filter's output half is not an app")
 assert(byKey.Spotify.channel == "voice.media", "an app playing into a filter takes the filter's channel")
 assert(#byKey.Spotify.route == 1 and byKey.Spotify.route[1] == 31, "moving it moves the filter output")
 assert(byKey.Zen.channel == "voice.system", "channel comes from the first linked stream")
 assert(#byKey.Zen.route == 2, "moving an app moves every stream")
-assert(math.abs(byKey.mpv.volume - 0.5) < 1e-9, "app volume uses the cubic scale wpctl and the sliders show")
-assert(byKey.Zen.volume == 1, "app without Props plays at full volume")
-
-local Mix = dofile(repo .. "/home/noctalia/plugins/voice/lib/mix.luau")
-
-assert(Mix.dropKey("Zen\tvoice.game", "voice.game") == nil, "dropping an app on its own strip does nothing")
-assert(Mix.dropKey("Zen\tvoice.game", "voice.chat") == "Zen", "dropping on another strip moves the app")
-assert(Mix.dropKey("Zen\t", "voice.chat") == "Zen", "an app outside every channel can be dropped in")
-
-local function near(a, b)
-  return math.abs(a - b) < 1e-9
-end
-local g, c = Mix.balanced(0.8, 0.6, 0)
-assert(near(g, 0.8) and near(c, 0.6), "centered balance keeps both faders")
-g, c = Mix.balanced(0.8, 0.6, 1)
-assert(near(g, 0) and near(c, 0.6), "full chat side silences game only")
-g, c = Mix.balanced(0.8, 0.6, -0.5)
-assert(near(g, 0.8) and near(c, 0.3), "half game side halves chat")
-g, c = Mix.balanced(0.8, 0.6, 3)
-assert(near(g, 0) and near(c, 0.6), "balance past the end is clamped")

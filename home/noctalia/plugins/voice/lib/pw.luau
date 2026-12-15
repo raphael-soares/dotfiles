@@ -92,9 +92,9 @@ function pw.snapshot(dump)
       elseif class:find("^Audio/Source") then
         table.insert(audio.sources, n)
       elseif class == "Stream/Output/Audio" and not ours(name) then
-        table.insert(streams, { id = o.id, name = name, p = p, volume = volume })
+        table.insert(streams, { id = o.id, name = name, p = p })
       elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr")
-        and p["application.name"] ~= "voice-meter" then
+        and not (p["application.name"] or ""):find("^voice%-") then
         table.insert(audio.listeners, pw.displayName(p["application.name"] or name))
       end
     end
@@ -111,7 +111,7 @@ function pw.snapshot(dump)
       local key = st.p["application.name"] or st.p["application.id"] or st.name
       if not seenApp[key] then
         seenApp[key] = { key = key, label = pw.displayName(key),
-          icon = st.p["application.icon-name"] or st.p["application.process.binary"], ids = {}, volume = st.volume }
+          icon = st.p["application.icon-name"] or st.p["application.process.binary"], ids = {} }
         table.insert(audio.apps, seenApp[key])
       end
       table.insert(seenApp[key].ids, st.id)
@@ -153,20 +153,6 @@ function pw.snapshot(dump)
     end
   end
   return audio
-end
-
-function pw.groupApps(audio)
-  local groups, byName, other = {}, {}, {}
-  for _, c in ipairs(audio.channels) do
-    local g = { channel = c, apps = {} }
-    table.insert(groups, g)
-    byName[c.name] = g
-  end
-  for _, a in ipairs(audio.apps) do
-    local g = a.channel and byName[a.channel]
-    table.insert(g and g.apps or other, a)
-  end
-  return { groups = groups, other = other }
 end
 
 function pw.sinkChoices(audio)

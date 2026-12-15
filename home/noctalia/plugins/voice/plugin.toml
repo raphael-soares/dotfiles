@@ -53,11 +53,10 @@ entry = "mixer-shortcut.luau"
 [[panel]]
 id = "mixer-panel"
 entry = "mixer-panel.luau"
-width = 480
-height = "content"
-max_height = 800
+width = 880
+height = 522
 placement = "floating"
-position = "center"
+position = "bottom_center"
 
 # Shown above fullscreen games while the mic is open.
 [[layer]]

@@ -1,20 +1,15 @@
 --!nonstrict
 local State = require("./lib/state.luau")
 local pw = require("./lib/pw.luau")
-local mix = require("./lib/mix.luau")
 
 local RELEASE_TAIL_MS = 200
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
--- Faders are saved because balance lowers the real node volume underneath them.
-local fadersFile = stateDir .. "/faders.json"
 
 local mic = State.initial()
 local releaseAt = nil
 local audio = nil
 local channelTargets = {}
-local faders = {}
-local balance = 0
 
 local function run(argv)
   noctalia.runAsync(argv)
@@ -26,6 +21,9 @@ local function publishMic()
     open = State.micOpen(mic), mode = mic.mode, muted = mic.muted })
 end
 
+-- A screenshot editor is a fullscreen window, which overlay layers still cover, so it hides the indicator.
+local capturing = false
+
 local function setMic(next)
   local prev = mic
   mic = next
@@ -33,7 +31,7 @@ local function setMic(next)
     local open = State.micOpen(mic)
     run({ "pactl", "set-source-mute", "voice.mic", open and "0" or "1" })
     noctalia.sound.play(open and "on" or "off")
-    if open then
+    if open and not capturing then
       noctalia.layer.show("mic-indicator")
     else
       noctalia.layer.hide("mic-indicator")
@@ -82,25 +80,8 @@ local function publishAudio()
   end
   for _, c in ipairs(audio.channels) do
     c.target = channelTargets[c.name] or "output"
-    local balanced = c.name == "voice.game" or c.name == "voice.chat"
-    c.fader = balanced and faders[c.name] or c.volume
   end
-  audio.balance = balance
   noctalia.state.set("audio", audio)
-end
-
-local function setSinkVolume(name, v)
-  run({ "pactl", "set-sink-volume", name, string.format("%d%%", math.floor(v * 100 + 0.5)) })
-end
-
-local function applyBalance()
-  local game, chat = faders["voice.game"], faders["voice.chat"]
-  if not game or not chat then
-    return
-  end
-  local g, c = mix.balanced(game, chat, balance)
-  setSinkVolume("voice.game", g)
-  setSinkVolume("voice.chat", c)
 end
 
 local snapshotPending = false
@@ -130,13 +111,46 @@ local function snapshot()
       for channel, sink in pairs(channelTargets) do
         applyTarget(channel, sink)
       end
-      for _, c in ipairs(audio.channels) do
-        faders[c.name] = faders[c.name] or c.volume
-      end
-      applyBalance()
     end
     publishAudio()
   end)
+end
+
+local presetFile = noctalia.expandPath("~/.var/app/com.github.wwmm.easyeffects/data/easyeffects/input/Microphone.json")
+local extras = { noise = false, hear = false }
+
+local function readNoise()
+  local raw = noctalia.readFile(presetFile)
+  local preset = raw and noctalia.json.decode(raw)
+  local stage = preset and preset.input and preset.input["deepfilternet#0"]
+  extras.noise = stage ~= nil and not stage.bypass
+  return preset
+end
+
+-- Only the DeepFilterNet stage is bypassed: the global bypass would also hit the output side.
+local function setNoise(on)
+  local preset = readNoise()
+  if not preset or not preset.input["deepfilternet#0"] then
+    return
+  end
+  preset.input["deepfilternet#0"].bypass = not on
+  noctalia.writeFile(presetFile, noctalia.json.encode(preset))
+  run({ "flatpak", "run", "--command=easyeffects", "com.github.wwmm.easyeffects", "-l", "Microphone" })
+  extras.noise = on
+  noctalia.state.set("extras", extras)
+end
+
+-- runAsync returns no handle, so the loopback is found again by its node name.
+-- It taps the processed mic before the Push to Talk mute and skips the channels, so the check never depends on them.
+local function setHear(on)
+  if on and not extras.hear then
+    local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
+    run({ "pw-loopback", "-n", "voice.monitor", "-C", "easyeffects_source", "-P", sink })
+  elseif not on then
+    run({ "pkill", "-f", "pw-loopback -n voice.monitor" })
+  end
+  extras.hear = on
+  noctalia.state.set("extras", extras)
 end
 
 local dirtyAt = nil
@@ -154,20 +168,8 @@ local function handle(event, a1, a2)
     saveTargets()
     applyTarget(a1, a2)
     publishAudio()
-  elseif event == "channel-volume" and a1 and a2 and tonumber(a2) then
-    faders[a1] = tonumber(a2)
-    noctalia.mkdirAll(stateDir)
-    noctalia.writeFile(fadersFile, noctalia.json.encode(faders))
-    if a1 == "voice.game" or a1 == "voice.chat" then
-      applyBalance()
-    else
-      setSinkVolume(a1, faders[a1])
-    end
-    publishAudio()
-  elseif event == "balance" and tonumber(a1) then
-    balance = math.max(-1, math.min(1, tonumber(a1)))
-    applyBalance()
-    publishAudio()
+  elseif event == "channel-volume" and a1 and a2 then
+    run({ "pactl", "set-sink-volume", a1, string.format("%d%%", math.floor(tonumber(a2) * 100 + 0.5)) })
   elseif event == "channel-mute" and a1 then
     run({ "pactl", "set-sink-mute", a1, "toggle" })
   elseif event == "app" and a1 and a2 and audio then
@@ -178,28 +180,28 @@ local function handle(event, a1, a2)
         end
       end
     end
-  elseif event == "app-volume" and a1 and a2 and audio then
-    -- wpctl takes PipeWire node ids and the same cubic scale the panel shows.
-    for _, app in ipairs(audio.apps) do
-      if app.key == a1 then
-        for _, id in ipairs(app.ids) do
-          run({ "wpctl", "set-volume", tostring(id), a2 })
-        end
-      end
-    end
   elseif event == "master-volume" and a1 then
     run({ "pactl", "set-sink-volume", "@DEFAULT_SINK@", a1 })
   elseif event == "input-volume" and a1 and a2 then
     run({ "pactl", "set-source-volume", a1, a2 })
   elseif event == "master-mute" then
     run({ "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle" })
+  elseif event == "noise" and a1 then
+    setNoise(a1 == "on")
+  elseif event == "hear" and a1 then
+    setHear(a1 == "on")
+  elseif event == "capture" and a1 then
+    capturing = a1 == "on"
+    if not capturing and State.micOpen(mic) then
+      noctalia.layer.show("mic-indicator")
+    else
+      noctalia.layer.hide("mic-indicator")
+    end
   end
 end
 
 local raw = noctalia.readFile(channelsFile)
 channelTargets = raw and noctalia.json.decode(raw) or {}
-local rawFaders = noctalia.readFile(fadersFile)
-faders = rawFaders and noctalia.json.decode(rawFaders) or {}
 
 noctalia.sound.load("on", "sounds/on.ogg", function() end)
 noctalia.sound.load("off", "sounds/off.ogg", function() end)
@@ -208,6 +210,8 @@ local rc = noctalia.readFile("~/.var/app/com.github.wwmm.easyeffects/config/easy
 noctalia.state.set("input", rc and string.match(rc, "\ninputDevice=([^\n]+)") or nil)
 
 run({ "pactl", "set-source-mute", "voice.mic", "1" })
+readNoise()
+setHear(false)
 publishMic()
 snapshot()
 
@@ -253,4 +257,5 @@ end
 
 function onExit()
   noctalia.runAsync({ "pactl", "set-source-mute", "voice.mic", "1" })
+  noctalia.runAsync({ "pkill", "-f", "pw-loopback -n voice.monitor" })
 end
