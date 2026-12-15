@@ -29,16 +29,18 @@ function rows.section(opts, children)
   for _, c in ipairs(children) do
     table.insert(body, c)
   end
-  return ui.column({ key = opts.key, gap = 6 }, body)
+  return rows.card(opts.key, body)
 end
 
--- Header, then sections split by separators: content sits on the panel itself, as in macOS menus.
+-- Noctalia paints selects in surface_container, so cards use the next tone up to keep them visible.
+function rows.card(key, children, border)
+  return ui.column({ key = key, gap = 6, padding = 12, radius = 12, fill = "surface_container_high",
+    border = border or "outline_variant", borderWidth = 1 }, children)
+end
+
 function rows.page(header, sections)
   local out = { header }
-  for i, section in ipairs(sections) do
-    if i > 1 then
-      table.insert(out, ui.separator({}))
-    end
+  for _, section in ipairs(sections) do
     table.insert(out, section)
   end
   return out

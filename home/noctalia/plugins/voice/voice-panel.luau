@@ -22,7 +22,7 @@ end
 local function stateCard(mic)
   local title, hint = headline(mic)
   local color = mic.open and "error" or (mic.muted and "on_surface_variant" or "on_surface")
-  return ui.row({ key = "state", gap = 12, align = "center" }, {
+  return rows.card("state", { ui.row({ gap = 12, align = "center" }, {
     ui.row({ gap = 0, align = "center", width = 68 }, {
       ui.ring({ key = "level", progress = level, thickness = 3, width = 48, height = 48,
         fill = mic.open and "error" or "primary", track = "outline_variant" }),
@@ -36,7 +36,7 @@ local function stateCard(mic)
     ui.button({ glyph = mic.muted and "microphone-off" or "microphone", controlSize = "sm",
       variant = mic.muted and "destructive" or "ghost", tooltip = mic.muted and "Unmute  Alt F2" or "Mute  Alt F2",
       onClick = function() request("mute") end }),
-  })
+  }) }, mic.open and "error" or nil)
 end
 
 local function render()

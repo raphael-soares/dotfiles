@@ -38,7 +38,7 @@ end
 function State.label(s)
   if s.muted then
     local open = s.mode == "open"
-    return { text = open and "Muted · Open" or "Muted · PTT", tone = "muted", returnLive = open }
+    return { text = open and "Muted · Open Mic" or "Muted · Push to Talk", tone = "muted", returnLive = open }
   end
   if s.mode == "open" then
     return { text = "LIVE", tone = "live", returnLive = false }
@@ -46,7 +46,7 @@ function State.label(s)
   if s.talking then
     return { text = "Talking", tone = "live", returnLive = false }
   end
-  return { text = "PTT", tone = "idle", returnLive = false }
+  return { text = "Push to Talk", tone = "idle", returnLive = false }
 end
 
 function State.osd(prev, next)
@@ -54,7 +54,7 @@ function State.osd(prev, next)
   if text == State.label(prev).text then
     return nil
   end
-  return "Mic: " .. text
+  return "Microphone: " .. text
 end
 
 return State

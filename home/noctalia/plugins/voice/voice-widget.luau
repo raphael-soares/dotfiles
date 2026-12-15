@@ -15,7 +15,7 @@ local function render(mic)
   end
   barWidget.setGlyph(mic.open and "microphone" or "microphone-off")
   barWidget.setGlyphColor(color, "script")
-  barWidget.setTooltip("Mic: " .. mic.text)
+  barWidget.setTooltip("Microphone: " .. mic.text)
 end
 
 render(noctalia.state.get("mic"))

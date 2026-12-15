@@ -108,9 +108,9 @@ easyeffects_source --> Mic (virtual source, carries the mute) --> Discord, Overw
 
 | State | Mic | Bar icon | Color |
 |---|---|---|---|
-| Muted (return mode PTT) | closed | `Muted · PTT` | gray |
-| Muted (return mode Open) | closed | `Muted · Open` | gray, "Open" red |
-| PTT | closed | `PTT` | normal |
+| Muted (return mode PTT) | closed | `Muted · Push to Talk` | gray |
+| Muted (return mode Open) | closed | `Muted · Open Mic` | gray, "Open" red |
+| PTT | closed | `Push to Talk` | normal |
 | Talking | open while ALT+F1 held | `Talking` | red |
 | LIVE (open mic) | open | `LIVE` | red, filled |
 

@@ -26,7 +26,7 @@ entry = "sound-panel.luau"
 width = 400
 height = "content"
 max_height = 800
-placement = "attached"
+placement = "floating"
 open_near_click = true
 
 [[widget]]
@@ -42,7 +42,7 @@ entry = "voice-panel.luau"
 width = 400
 height = "content"
 max_height = 640
-placement = "attached"
+placement = "floating"
 open_near_click = true
 
 # Shown above fullscreen games while the mic is open.
