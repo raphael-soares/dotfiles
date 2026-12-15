@@ -46,7 +46,6 @@ local function render()
     panel.render(ui.label({ text = "Loading", color = "on_surface_variant" }))
     return
   end
-  local open = mic.mode == "open"
   local current = noctalia.state.get("input")
   local names, labels, source = {}, {}, nil
   for i, src in ipairs(pw.sourceChoices(audio)) do
@@ -70,14 +69,6 @@ local function render()
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
   local list = rows.page(rows.panelTitle("Voice"), {
     stateCard(mic),
-    rows.section({ key = "mode", title = "Mode",
-      trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      rows.picker({ key = "modes", glyph = open and "broadcast" or "hand-finger", options = { "Push to Talk", "Open Mic" },
-        selectedIndex = open and 1 or 0,
-        onChange = function(index)
-          if (tonumber(index) == 1) ~= open then request("mode") end
-        end }),
-    }),
     rows.section({ key = "input", title = "Input" }, inputRows),
   })
   if #audio.listeners > 0 then
