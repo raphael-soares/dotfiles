@@ -34,7 +34,9 @@ local function stateCard(mic)
       ui.label({ text = title, fontSize = 15, fontWeight = "bold", color = color }),
       ui.label({ text = hint, fontSize = 12, color = "on_surface_variant" }),
     }),
-    ui.toggle({ checked = not mic.muted, onChange = function() request("mute") end }),
+    ui.button({ glyph = mic.muted and "microphone-off" or "microphone", controlSize = "sm",
+      variant = mic.muted and "destructive" or "ghost", tooltip = mic.muted and "Unmute  Alt F2" or "Mute  Alt F2",
+      onClick = function() request("mute") end }),
   })
 end
 
@@ -55,14 +57,12 @@ local function render()
   local list = {
     rows.panelTitle("Voice"),
     stateCard(mic),
-    rows.card({ key = "mode", title = "Mode" }, {
-      rows.action({ key = "ptt", label = "Push to Talk", shortcut = "Alt F1", selected = not open,
+    rows.card({ key = "mode", title = "Mode",
+      trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
+      rows.action({ key = "ptt", label = "Push to Talk", selected = not open,
         onClick = function() if open then request("mode") end end }),
       rows.action({ key = "open", label = "Open Mic", selected = open,
         onClick = function() if not open then request("mode") end end }),
-      rows.action({ key = "switch", label = "Switch Mode", shortcut = "Alt F3", onClick = function() request("mode") end }),
-      rows.action({ key = "mute", label = mic.muted and "Unmute" or "Mute", shortcut = "Alt F2",
-        onClick = function() request("mute") end }),
     }),
     rows.card({ key = "input", title = "Input" }, inputs),
   }
@@ -105,7 +105,13 @@ function onOpen()
   startMeter()
 end
 
-function onClose()
+-- runStream returns no handle, so the meter is stopped by its client name.
+local function stopMeter()
   meterOn = false
   level = 0
+  noctalia.runAsync({ "pkill", "-f", "client-name=voice-meter" })
+end
+
+function onClose()
+  stopMeter()
 end

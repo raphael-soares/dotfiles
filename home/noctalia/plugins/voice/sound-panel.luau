@@ -4,156 +4,128 @@ local rows = require("./lib/rows.luau")
 local request = require("./lib/request.luau")
 
 local view = "quick"
-local movingApp = nil
 local render
 
 local function percent(v)
   return string.format("%d%%", math.floor(v * 100 + 0.5))
 end
 
-local function appButton(app)
-  local icon = noctalia.appIconPath(app.icon or app.key, 16)
-  local children = {}
-  if icon then
-    table.insert(children, ui.image({ path = icon, width = 16, height = 16 }))
-  end
-  table.insert(children, ui.label({ text = app.label, fontSize = 12, maxLines = 1,
-    color = movingApp == app.key and "on_surface" or "on_surface_variant" }))
-  return ui.row({ key = "app:" .. app.key, gap = 4, align = "center", justify = "start", flexGrow = 0, paddingH = 6, paddingV = 2, radius = 8,
-    fill = movingApp == app.key and "surface_container_high" or nil,
-    onClick = function()
-      movingApp = movingApp ~= app.key and app.key or nil
-      render()
-    end }, children)
+local function percentLabel(v)
+  return ui.row({ width = 48, justify = "end" }, { ui.label({ text = percent(v), fontWeight = "bold" }) })
 end
 
-local function mover(audio, app)
-  local options, selected = {}, -1
-  for i, c in ipairs(audio.channels) do
-    table.insert(options, { label = c.label, value = c.name })
-    if c.name == app.channel then
-      selected = i - 1
-    end
-  end
-  return ui.segmented({ key = "move:" .. app.key, options = options, selectedIndex = selected,
-    onChange = function(_, value)
-      movingApp = nil
-      request("app", app.key, value)
-    end })
+local function slider(volume, onChange)
+  return ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(volume, 1), flexGrow = 1, onChange = onChange })
 end
 
-local function appLine(audio, apps)
-  local out = {}
-  if #apps == 0 then
-    return out
-  end
-  local chips = {}
-  for _, app in ipairs(apps) do
-    table.insert(chips, appButton(app))
-  end
-  table.insert(chips, ui.spacer({ flexGrow = 1 }))
-  table.insert(out, ui.row({ gap = 2, align = "center", justify = "start" }, chips))
-  for _, app in ipairs(apps) do
-    if app.key == movingApp then
-      table.insert(out, mover(audio, app))
-    end
-  end
-  return out
+local function go(next)
+  view = next
+  render()
 end
 
-local function volumeRow(key, volume, onChange, button)
-  local children = {
-    ui.slider({ min = 0, max = 1.5, step = 0.01, value = volume, flexGrow = 1, onChange = onChange }),
-    ui.label({ text = percent(volume), fontWeight = "bold", width = 44, textAlign = "end" }),
-  }
-  if button then
-    table.insert(children, button)
-  end
-  return ui.row({ key = key, gap = 8, align = "center" }, children)
-end
-
-local function outputName(audio)
-  for _, s in ipairs(audio.sinks) do
-    if s.name == audio.defaultSink then
-      return s.description
-    end
-  end
-  return nil
+local function channelItem(c)
+  return ui.column({ key = c.name, gap = 2, paddingH = 10, paddingV = 6, radius = 10, fill = "surface_container_high" }, {
+    ui.row({ gap = 4, align = "center" }, {
+      ui.label({ text = c.label, fontWeight = "bold", flexGrow = 1 }),
+      percentLabel(c.volume),
+    }),
+    slider(c.volume, function(v) request("channel-volume", c.name, v) end),
+  })
 end
 
 local function quick(audio)
   local master = audio.master
   local outputRows = {
-    volumeRow("master", master.volume, function(v) request("master-volume", percent(tonumber(v))) end,
-      ui.button({ glyph = master.muted and "volume-off" or "volume", variant = "ghost", controlSize = "sm",
-        tooltip = master.muted and "Unmute" or "Mute", onClick = function() request("master-mute") end })),
+    ui.row({ key = "master", gap = 8, align = "center" }, {
+      slider(master.volume, function(v) request("master-volume", percent(tonumber(v))) end),
+      percentLabel(master.volume),
+    }),
   }
   for _, s in ipairs(pw.sinkChoices(audio)) do
     table.insert(outputRows, rows.device({ key = "out:" .. s.name, glyph = rows.deviceGlyph(s.kind),
       label = s.description, selected = s.name == audio.defaultSink,
       onClick = function() request("output", s.name) end }))
   end
+  local muteButton = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
+    variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",
+    onClick = function() request("master-mute") end })
 
   local channelRows = {}
-  local grouped = pw.groupApps(audio)
-  for _, g in ipairs(grouped.groups) do
-    local c = g.channel
-    local inner = {
-      ui.label({ text = c.label, fontWeight = "bold" }),
-      volumeRow(c.name, c.volume, function(v) request("channel-volume", c.name, v) end),
-    }
-    for _, line in ipairs(appLine(audio, g.apps)) do
-      table.insert(inner, line)
-    end
-    table.insert(channelRows, ui.column({ key = c.name, gap = 4, paddingH = 10, paddingV = 8, radius = 10,
-      fill = "surface_container_high" }, inner))
+  for _, c in ipairs(audio.channels) do
+    table.insert(channelRows, channelItem(c))
   end
-  if #grouped.other > 0 then
-    local inner = { ui.label({ text = "Other", fontWeight = "bold" }) }
-    for _, line in ipairs(appLine(audio, grouped.other)) do
-      table.insert(inner, line)
-    end
-    table.insert(channelRows, ui.column({ key = "other", gap = 4, paddingH = 10, paddingV = 8, radius = 10,
-      fill = "surface_container_high" }, inner))
-  end
-  table.insert(channelRows, rows.action({ key = "to-outputs", label = "Channel Outputs",
-    trailing = ui.glyph({ name = "chevron-right", size = 16, color = "on_surface_variant" }),
-    onClick = function()
-      view = "outputs"
-      render()
-    end }))
+  local loose = #pw.groupApps(audio).other
+  local routeButton = ui.button({ glyph = "route", controlSize = "sm", variant = loose > 0 and "secondary" or "ghost",
+    tooltip = "Apps and outputs", onClick = function() go("routing") end })
 
   return {
     rows.panelTitle("Sound"),
-    rows.card({ key = "output", title = "Output", subtitle = outputName(audio) }, outputRows),
-    rows.card({ key = "channels", title = "Channels" }, channelRows),
+    rows.card({ key = "output", title = "Output", trailing = muteButton }, outputRows),
+    rows.card({ key = "channels", title = "Channels", trailing = routeButton,
+      subtitle = loose > 0 and string.format("%d %s not in a channel", loose, loose == 1 and "app" or "apps") or nil },
+      channelRows),
   }
 end
 
-local function outputs(audio)
-  local list = {
-    ui.row({ key = "back", gap = 6, align = "center", onClick = function()
-      view = "quick"
-      render()
-    end }, {
-      ui.glyph({ name = "chevron-left", size = 18, color = "primary" }),
-      rows.panelTitle("Channel Outputs"),
-    }),
-  }
-  local sinks = pw.sinkChoices(audio)
-  for _, c in ipairs(audio.channels) do
-    local choices = {
-      rows.device({ key = c.name .. ":output", glyph = "arrow-forward-up", label = "Follow Output",
-        selected = c.target == "output", onClick = function() request("channel", c.name, "output") end }),
-    }
-    for _, s in ipairs(sinks) do
-      table.insert(choices, rows.device({ key = c.name .. ":" .. s.name, glyph = rows.deviceGlyph(s.kind),
-        label = s.description, selected = c.target == s.name,
-        onClick = function() request("channel", c.name, s.name) end }))
-    end
-    table.insert(list, rows.card({ key = "card:" .. c.name, title = c.label }, choices))
+local function appIcon(app)
+  local icon = noctalia.appIconPath(app.icon or app.key, 16)
+  if icon then
+    return ui.image({ path = icon, width = 16, height = 16 })
   end
-  return list
+  return ui.glyph({ name = "app-window", size = 16, color = "on_surface_variant" })
+end
+
+local function choiceRow(key, leading, label, options, selected, placeholder, onPick)
+  return rows.item({ key = key }, {
+    leading,
+    ui.label({ text = label, flexGrow = 1, maxLines = 1 }),
+    ui.select({ options = options, selectedIndex = selected, placeholder = placeholder, controlSize = "sm",
+      width = 150, onChange = function(index) onPick(tonumber(index) + 1) end }),
+  })
+end
+
+local function routing(audio)
+  local channelNames, channelLabels = {}, {}
+  for i, c in ipairs(audio.channels) do
+    channelNames[i] = c.name
+    channelLabels[i] = c.label
+  end
+  local apps = table.clone(audio.apps)
+  table.sort(apps, function(a, b) return a.label < b.label end)
+
+  local appRows = {}
+  for _, app in ipairs(apps) do
+    local selected = table.find(channelNames, app.channel)
+    table.insert(appRows, choiceRow("app:" .. app.key, appIcon(app), app.label, channelLabels,
+      selected and selected - 1 or nil, "Not in a channel",
+      function(i) request("app", app.key, channelNames[i]) end))
+  end
+  if #appRows == 0 then
+    table.insert(appRows, ui.label({ text = "No app is playing sound", color = "on_surface_variant", fontSize = 12 }))
+  end
+
+  local sinks = pw.sinkChoices(audio)
+  local targets, targetLabels = { "output" }, { "Follow Output" }
+  for _, s in ipairs(sinks) do
+    table.insert(targets, s.name)
+    table.insert(targetLabels, s.description)
+  end
+  local outputRows = {}
+  for _, c in ipairs(audio.channels) do
+    local selected = table.find(targets, c.target)
+    table.insert(outputRows, choiceRow("target:" .. c.name, ui.glyph({ name = "volume", size = 16,
+      color = "on_surface_variant" }), c.label, targetLabels, selected and selected - 1 or nil, "Unplugged",
+      function(i) request("channel", c.name, targets[i]) end))
+  end
+
+  return {
+    ui.row({ key = "back", gap = 6, align = "center", onClick = function() go("quick") end }, {
+      ui.glyph({ name = "chevron-left", size = 18, color = "primary" }),
+      rows.panelTitle("Sound"),
+    }),
+    rows.card({ key = "apps", title = "Apps", subtitle = "Which channel each app plays in" }, appRows),
+    rows.card({ key = "targets", title = "Channel Outputs", subtitle = "Where each channel plays" }, outputRows),
+  }
 end
 
 render = function()
@@ -162,7 +134,7 @@ render = function()
     panel.render(ui.label({ text = "Loading audio devices", color = "on_surface_variant" }))
     return
   end
-  panel.render(ui.scroll({ gap = 10, padding = 4, flexGrow = 1 }, view == "outputs" and outputs(audio) or quick(audio)))
+  panel.render(ui.scroll({ gap = 10, padding = 4, flexGrow = 1 }, view == "routing" and routing(audio) or quick(audio)))
 end
 
 noctalia.state.watch("audio", function()
@@ -171,6 +143,5 @@ end)
 
 function onOpen()
   view = "quick"
-  movingApp = nil
   render()
 end

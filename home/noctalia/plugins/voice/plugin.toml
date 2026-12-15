@@ -23,7 +23,7 @@ entry = "sound-widget.luau"
 [[panel]]
 id = "sound-panel"
 entry = "sound-panel.luau"
-width = 420
+width = 400
 height = "content"
 max_height = 800
 placement = "attached"
@@ -39,7 +39,7 @@ entry = "voice-widget.luau"
 [[panel]]
 id = "voice-panel"
 entry = "voice-panel.luau"
-width = 360
+width = 400
 height = "content"
 max_height = 640
 placement = "attached"

@@ -13,8 +13,8 @@ menu holds what is used every day, the rest sits one step away.
 
 ## Goals
 
-- Sound menu: master volume, output list, the four channels with their apps
-  grouped under each, and a "Channel Outputs" entry.
+- Sound menu: master volume, output list and the four channel volumes; which
+  app plays in which channel, and where each channel plays, one step away.
 - Voice menu: a state block, mode, mute, input list, and who is using the mic.
 - Every action reachable by key stays reachable by mouse.
 - The overlay above fullscreen games reads as "mic open", not "screen
@@ -37,10 +37,12 @@ menu holds what is used every day, the rest sits one step away.
 | Decision | Reason |
 | --- | --- |
 | Device lists (output, input) are rows with the device icon and a check mark on the current one; one click switches | Daily choice; a dropdown hides the options |
-| Apps are listed under the channel they play into, by display name with their app icon | Shows who plays where without opening anything |
-| Clicking an app reveals a Game, Chat, Media, System segmented control right under it | Same control as the mic mode; native context menus only open from right click |
-| Channel destinations move to a "Channel Outputs" view inside the Sound panel, opened from a footer row, with a back arrow | Changed rarely; Noctalia's settings window cannot hold it because plugins cannot write config and destinations are live state |
-| Shortcuts sit in muted text at the right of their action (Push to Talk `Alt F1`, Open Mic, mode switch `Alt F3`, Mute `Alt F2`); the key-hint footer goes | macOS menu convention |
+| The quick menu shows each channel as name, percent and slider only; app lists stay off it | The owner asked for a clean main screen |
+| A button in the Channels card header opens a Routing view with a back arrow: an Apps card (every app by display name and icon, a select with its channel) and a Channel Outputs card (each channel with a select: Follow Output or a device) | The owner asked for one select per app; routing changes rarely, so a dropdown is fine there |
+| An app outside every channel shows an empty select ("Not in a channel"), and the Channels card says how many there are | It must be visible without listing apps on the main screen |
+| An app that plays into a filter (a sink and an output stream sharing `node.group`, such as Spotifast) takes the filter's channel, moving it moves the filter's output, and the filter's output is not listed as an app | Moving the app itself would bypass the processing |
+| Volume sliders go from 0 to 100%; a louder value set elsewhere still shows its real percent until dragged | The owner wants 0 to 100 |
+| Shortcuts sit in muted text next to what they do (Push to Talk `Alt F1`, `Alt F3` on the Mode card, `Alt F2` on the mute button's tooltip); the key-hint footer goes | macOS menu convention |
 | Voice opens with a state block: mic glyph in a circle colored by state, mode as title, one hint line ("Hold Alt F1 to talk"); the mic level is a thin ring around the circle | State as an object, not a sentence |
 | "In use by Discord, Overwatch" appears only when something records the mic, with a small mic glyph; hidden otherwise | Apple hides the line when nobody listens |
 | Visuals follow Noctalia's own panels (control center Audio, Bluetooth): primary panel title, bordered cards with a bold title and subtitle, list items on a raised fill | The owner wants the macOS flow with Noctalia's look |
@@ -50,8 +52,9 @@ menu holds what is used every day, the rest sits one step away.
 ## Approaches considered
 
 1. **Drill-down inside the Sound panel (picked).** One panel, still anchored
-   to its icon; the content swaps to Channel Outputs with a back arrow, like
+   to its icon; the content swaps to another view with a back arrow, like
    the Control Center modules. The panel height changes between views.
+   The drilled-in view is Routing.
 2. **Separate centered settings panel.** More room later, but a second
    surface to keep consistent and the quick menu closes to open it.
 3. **Noctalia settings window via `openSettings`.** Ruled out: plugins only
@@ -61,20 +64,20 @@ menu holds what is used every day, the rest sits one step away.
 
 ```
 Sound                         Voice
-( ) =========------  52%      [ (mic) ] Push to Talk
-OUTPUT                                  Hold Alt F1 to talk
- (o) Fuxi-H3              ✓   MODE
- ( ) A35 Speaker               Push to Talk        Alt F1  ✓
- ( ) Monitor (HDMI)            Open Mic
-Game   ==========-----        Switch mode           Alt F3
-       Overwatch              Mute                  Alt F2  [ ]
-Chat   =============--        INPUT
-       Discord                 (o) Fuxi-H3                  ✓
-Media  ========-------         ( ) Webcam
-       Spotifast · Jellyfin   (mic) In use by Discord, Overwatch
-System =============--
-       Zen
-Channel Outputs           >
+Output              (spk)     [ (mic) Push to Talk      (mute) ]
+ ==========-------    52%     [       Hold Alt F1 to talk      ]
+ (o) Fuxi-H3              ✓   Mode                       Alt F3
+ ( ) Monitor (HDMI)            Push to Talk        Alt F1  ✓
+Channels          (route)      Open Mic
+ Game                 80%     Input
+ ==========-------             (o) Fuxi-H3                  ✓
+ Chat ...                     (mic) In use by Discord, Overwatch
+
+< Sound  (Routing)
+Apps                          Channel Outputs
+ Discord        [Chat    v]    Game        [Follow Output v]
+ Spotify        [Media   v]    Chat        [Fuxi-H3       v]
+ Zen            [System  v]    ...
 ```
 
 ## Left to the builder

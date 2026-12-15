@@ -136,3 +136,32 @@ assert(#grouped.groups[2].apps == 0, "chat empty")
 assert(grouped.groups[4].apps[1].key == "b", "system holds zen")
 assert(#grouped.other == 2, "device and unlinked apps go to other")
 assert(#audio.listeners == 1 and audio.listeners[1] == "Discord", "the panel meter is not a listener")
+
+assert(pw.displayName("tv.plex.Plex") == "Plex", "reverse dns with a country or short tld")
+assert(pw.displayName("de.haeckerfelix.Fragments") == "Fragments", "reverse dns de")
+
+local function link(from, to)
+  return { type = "PipeWire:Interface:Link", info = { ["output-node-id"] = from, ["input-node-id"] = to } }
+end
+
+local routed = pw.snapshot({
+  node(5, "voice.media", "Audio/Sink"),
+  node(6, "voice.system", "Audio/Sink"),
+  node(30, "spotifast.soloist.abc", "Audio/Sink", { ["node.group"] = "soloist" }),
+  node(31, "spotifast.soloist.abc.output", "Stream/Output/Audio", { ["node.group"] = "soloist" }),
+  node(32, "spotify", "Stream/Output/Audio", { ["application.name"] = "Spotify" }),
+  node(33, "zen-a", "Stream/Output/Audio", { ["application.name"] = "Zen" }),
+  node(34, "zen-b", "Stream/Output/Audio", { ["application.name"] = "Zen" }),
+  link(32, 30),
+  link(31, 5),
+  link(34, 6),
+})
+local byKey = {}
+for _, a in ipairs(routed.apps) do
+  byKey[a.key] = a
+end
+assert(#routed.apps == 2 and not byKey["spotifast.soloist.abc.output"], "a filter's output half is not an app")
+assert(byKey.Spotify.channel == "voice.media", "an app playing into a filter takes the filter's channel")
+assert(#byKey.Spotify.route == 1 and byKey.Spotify.route[1] == 31, "moving it moves the filter output")
+assert(byKey.Zen.channel == "voice.system", "channel comes from the first linked stream")
+assert(#byKey.Zen.route == 2, "moving an app moves every stream")

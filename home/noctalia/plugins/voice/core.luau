@@ -135,7 +135,7 @@ local function handle(event, a1, a2)
   elseif event == "app" and a1 and a2 and audio then
     for _, app in ipairs(audio.apps) do
       if app.key == a1 then
-        for _, id in ipairs(app.ids) do
+        for _, id in ipairs(app.route or app.ids) do
           run({ "pw-metadata", tostring(id), "target.object", a2 })
         end
       end

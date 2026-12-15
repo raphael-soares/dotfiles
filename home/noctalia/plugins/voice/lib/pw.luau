@@ -28,8 +28,6 @@ function pw.kind(n)
   return "speakers"
 end
 
-local vendorPrefixes = { com = true, org = true, io = true, dev = true, net = true, app = true }
-
 function pw.displayName(raw)
   if raw:find(" ") then
     return raw
@@ -38,7 +36,9 @@ function pw.displayName(raw)
   for part in raw:gmatch("[^%.]+") do
     table.insert(parts, part)
   end
-  local base = vendorPrefixes[parts[1]] and parts[#parts] or parts[1] or raw
+  -- Reverse DNS ids (tv.plex.Plex, de.x.Y) start with a short TLD; hash ids (spotifast.soloist.<hash>) do not.
+  local reverseDns = #parts >= 3 and #parts[1] <= 4
+  local base = reverseDns and parts[#parts] or parts[1] or raw
   local words = {}
   for word in base:gmatch("[^%-_]+") do
     table.insert(words, word:sub(1, 1):upper() .. word:sub(2))
@@ -72,7 +72,7 @@ function pw.snapshot(dump)
   local audio = { sinks = {}, sources = {}, channels = {}, apps = {}, listeners = {},
     master = { volume = 1, muted = false } }
   audio.defaultSink = defaultSink(dump)
-  local byName, ids, seenApp = {}, {}, {}
+  local byName, ids, seenApp, streams, sinkGroup, groupOut = {}, {}, {}, {}, {}, {}
   for _, o in ipairs(dump) do
     if o.type == "PipeWire:Interface:Node" and o.info and o.info.props then
       local p = o.info.props
@@ -83,27 +83,38 @@ function pw.snapshot(dump)
         formFactor = p["device.form-factor"], volume = volume, muted = muted, class = class }
       byName[name] = n
       ids[o.id] = n
+      if class == "Audio/Sink" and p["node.group"] then
+        sinkGroup[name] = p["node.group"]
+      end
       if class == "Audio/Sink" then
         n.kind = pw.kind(n)
         table.insert(audio.sinks, n)
       elseif class:find("^Audio/Source") then
         table.insert(audio.sources, n)
       elseif class == "Stream/Output/Audio" and not ours(name) then
-        local key = p["application.name"] or p["application.id"] or name
-        if not seenApp[key] then
-          seenApp[key] = true
-          table.insert(audio.apps, { key = key, label = pw.displayName(key),
-            icon = p["application.icon-name"] or p["application.process.binary"], ids = {} })
-        end
-        for _, a in ipairs(audio.apps) do
-          if a.key == key then
-            table.insert(a.ids, o.id)
-          end
-        end
+        table.insert(streams, { id = o.id, name = name, p = p })
       elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr")
         and p["application.name"] ~= "voice-meter" then
         table.insert(audio.listeners, pw.displayName(p["application.name"] or name))
       end
+    end
+  end
+  local filterGroups = {}
+  for _, g in pairs(sinkGroup) do
+    filterGroups[g] = true
+  end
+  for _, st in ipairs(streams) do
+    local g = st.p["node.group"]
+    if g and filterGroups[g] then
+      groupOut[g] = st.id
+    else
+      local key = st.p["application.name"] or st.p["application.id"] or st.name
+      if not seenApp[key] then
+        seenApp[key] = { key = key, label = pw.displayName(key),
+          icon = st.p["application.icon-name"] or st.p["application.process.binary"], ids = {} }
+        table.insert(audio.apps, seenApp[key])
+      end
+      table.insert(seenApp[key].ids, st.id)
     end
   end
   for _, c in ipairs(pw.channels) do
@@ -125,7 +136,21 @@ function pw.snapshot(dump)
     end
   end
   for _, a in ipairs(audio.apps) do
-    a.channel = audio.links[a.ids[1]]
+    a.route = a.ids
+    for _, id in ipairs(a.ids) do
+      local target = audio.links[id]
+      if target then
+        -- An app playing into a filter (sink and output stream sharing node.group) is routed by the filter's output.
+        local out = sinkGroup[target] and groupOut[sinkGroup[target]]
+        if out then
+          a.route = { out }
+          a.channel = audio.links[out]
+        else
+          a.channel = target
+        end
+        break
+      end
+    end
   end
   return audio
 end
