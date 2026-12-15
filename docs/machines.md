@@ -148,7 +148,7 @@ dotfiles there, such as `AWS_CONFIG_FILE`, `GNUPGHOME` and `GOPATH`, plus `PATH`
 `zen` wrapper in `terminal/bin`, since a value with spaces cannot go in that
 file. The AWS CLI needs no credentials variable: `terminal/aws/config` resolves the
 key through `credential_process`. The shells source the file once per login
-(`SESSION_ENV` marks it). systemd reads it as `environment.d` for user services,
+(an exported `XDG_STATE_HOME` marks it). systemd reads it as `environment.d` for user services,
 `~/.profile` sources it for the graphical login and the bashrc for every shell, so
 a service or a program started from Hyprland sees the same paths as a terminal.
 A change there reaches the graphical session and the user services after a new login.

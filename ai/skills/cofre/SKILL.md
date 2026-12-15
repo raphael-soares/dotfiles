@@ -33,9 +33,14 @@ modelo, fora do PC do dono.
 
 ## Destravar
 
-- `rbw` fica destravado por 8 h. Trancado, o comando abre uma janela pedindo
-  a senha mestra, que só o dono digita. Pelo shell do agente essa janela não
-  aparece: peça ao dono para rodar `rbw unlock` num terminal dele e espere.
+- `rbw` fica destravado por 8 h. Trancado, rode você mesmo, pela ferramenta
+  `visivel` (ou o comando `visivel --`): `sh -c 'rbw stop-agent; rbw unlock'`.
+  Isso abre uma tab na sessão do dono e o popup do pinentry, onde ele digita a
+  senha mestra. O `stop-agent` evita o
+  agente velho sem ambiente gráfico (pinentry falha com `unexpected EOF`); o
+  `visivel` faz o agente novo nascer fora do sandbox do shell do agente, onde
+  `rbw sync` e `vault add` falham com `Function not implemented (os error 38)`.
+  Não peça ao dono para destravar num terminal dele.
 - O deploy nunca pede senha: com o `rbw` trancado ele mantém as cópias que já
   estão no disco.
 
@@ -82,6 +87,10 @@ vault run "Servidor X" --field username DB_USER -- ...
 
 A saída do comando pode ecoar o segredo (`env`, `--verbose`, `set -x`):
 não rode comando assim com segredo injetado.
+
+Exceção: os itens `OKE DEV`, `OKE HML` e `OKE PRD` são usados pelo comando
+`oke` (skill `oke`) sem pergunta, porque ele só lê. Fora do `oke`, valem a
+regra acima e a proibição de chamar os painéis à mão.
 
 ## Segredos da máquina
 
