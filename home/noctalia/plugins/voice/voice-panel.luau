@@ -67,14 +67,14 @@ local function render()
         fontWeight = "bold" }) }),
     }))
   end
-  table.insert(inputRows, ui.select({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
+  table.insert(inputRows, rows.select({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
   local list = {
     rows.panelTitle("Voice"),
     stateCard(mic),
     rows.card({ key = "mode", title = "Mode",
       trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      ui.select({ key = "modes", options = { "Push to Talk", "Open Mic", "Muted" },
+      rows.select({ key = "modes", options = { "Push to Talk", "Open Mic", "Muted" },
         selectedIndex = mic.muted and 2 or (open and 1 or 0),
         onChange = function(index)
           local value = ({ "ptt", "open", "muted" })[tonumber(index) + 1]

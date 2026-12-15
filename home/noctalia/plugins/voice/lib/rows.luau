@@ -63,4 +63,13 @@ function rows.action(opts)
   return rows.item(opts, children)
 end
 
+-- ui.select draws no frame of its own, so it gets the same raised fill as list items.
+function rows.select(opts)
+  local width = opts.width
+  opts.width = nil
+  opts.flexGrow = 1
+  return ui.row({ key = opts.key, width = width, flexGrow = width and 0 or 1, padding = 1, radius = 10,
+    fill = "surface_container_high", border = "outline", borderWidth = 1 }, { ui.select(opts) })
+end
+
 return rows

@@ -47,7 +47,7 @@ local function quick(audio)
     sinkLabels[i] = s.description
   end
   local current = table.find(sinkNames, audio.defaultSink)
-  table.insert(outputRows, ui.select({ key = "device", options = sinkLabels, selectedIndex = current and current - 1 or nil,
+  table.insert(outputRows, rows.select({ key = "device", options = sinkLabels, selectedIndex = current and current - 1 or nil,
     placeholder = "No output", onChange = function(i) request("output", sinkNames[tonumber(i) + 1]) end }))
   local muteButton = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
     variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",
@@ -82,7 +82,7 @@ local function choiceRow(key, leading, label, options, selected, placeholder, on
   return rows.item({ key = key }, {
     leading,
     ui.label({ text = label, flexGrow = 1, maxLines = 1 }),
-    ui.select({ options = options, selectedIndex = selected, placeholder = placeholder, controlSize = "sm",
+    rows.select({ options = options, selectedIndex = selected, placeholder = placeholder, controlSize = "sm",
       width = 150, onChange = function(index) onPick(tonumber(index) + 1) end }),
   })
 end
