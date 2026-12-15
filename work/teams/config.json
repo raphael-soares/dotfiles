@@ -16,5 +16,8 @@
     "icon": "/home/raphael/.dotfiles/work/teams/microsoft-teams.png",
     "iconType": "default",
     "useMutationTitleLogic": true
+  },
+  "appearance": {
+    "cssName": "compactDark"
   }
 }

@@ -1,2 +1,2 @@
 [Context]
-filesystems=~/.local/state/teams-presence:ro;~/.dotfiles/work/teams:ro;
+filesystems=~/.local/state/teams-presence:ro;~/.dotfiles/work/teams;
