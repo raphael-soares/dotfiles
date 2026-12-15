@@ -22,8 +22,7 @@ end
 local function stateCard(mic)
   local title, hint = headline(mic)
   local color = mic.open and "error" or (mic.muted and "on_surface_variant" or "on_surface")
-  return ui.row({ key = "state", gap = 12, align = "center", padding = 12, radius = 12, fill = "surface_container",
-    border = mic.open and "error" or "outline_variant", borderWidth = 1 }, {
+  return ui.row({ key = "state", gap = 12, align = "center" }, {
     ui.row({ gap = 0, align = "center", width = 68 }, {
       ui.ring({ key = "level", progress = level, thickness = 3, width = 48, height = 48,
         fill = mic.open and "error" or "primary", track = "outline_variant" }),
@@ -67,14 +66,13 @@ local function render()
         fontWeight = "bold" }) }),
     }))
   end
-  table.insert(inputRows, rows.select({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
+  table.insert(inputRows, rows.picker({ key = "device", glyph = "microphone", options = labels, selectedIndex = selected and selected - 1 or nil,
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
-  local list = {
-    rows.panelTitle("Voice"),
+  local list = rows.page(rows.panelTitle("Voice"), {
     stateCard(mic),
-    rows.card({ key = "mode", title = "Mode",
+    rows.section({ key = "mode", title = "Mode",
       trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      rows.select({ key = "modes", options = { "Push to Talk", "Open Mic", "Muted" },
+      rows.picker({ key = "modes", glyph = mic.muted and "microphone-off" or (open and "broadcast" or "hand-finger"), options = { "Push to Talk", "Open Mic", "Muted" },
         selectedIndex = mic.muted and 2 or (open and 1 or 0),
         onChange = function(index)
           local value = ({ "ptt", "open", "muted" })[tonumber(index) + 1]
@@ -87,16 +85,16 @@ local function render()
           if mic.muted then request("mute") end
         end }),
     }),
-    rows.card({ key = "input", title = "Input" }, inputRows),
-  }
+    rows.section({ key = "input", title = "Input" }, inputRows),
+  })
   if #audio.listeners > 0 then
-    table.insert(list, ui.row({ key = "users", gap = 6, align = "center", paddingH = 4 }, {
+    table.insert(list, ui.row({ key = "users", gap = 6, align = "center" }, {
       ui.glyph({ name = "microphone", size = 14, color = "on_surface_variant" }),
       ui.label({ text = "In use by " .. table.concat(audio.listeners, ", "), fontSize = 12,
         color = "on_surface_variant", flexGrow = 1, maxLines = 2 }),
     }))
   end
-  panel.render(ui.column({ gap = 10, padding = 4 }, list))
+  panel.render(ui.column({ gap = 12, padding = 4 }, list))
 end
 
 noctalia.state.watch("mic", function() render() end)

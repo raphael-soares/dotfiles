@@ -24,9 +24,9 @@ local function go(next)
 end
 
 local function channelItem(c)
-  return ui.column({ key = c.name, gap = 2, paddingH = 10, paddingV = 6, radius = 10, fill = "surface_container_high" }, {
+  return ui.column({ key = c.name, gap = 2 }, {
     ui.row({ gap = 4, align = "center" }, {
-      ui.label({ text = c.label, fontWeight = "bold", flexGrow = 1 }),
+      ui.label({ text = c.label, flexGrow = 1 }),
       percentLabel(c.volume),
     }),
     slider(c.volume, function(v) request("channel-volume", c.name, v) end),
@@ -47,7 +47,7 @@ local function quick(audio)
     sinkLabels[i] = s.description
   end
   local current = table.find(sinkNames, audio.defaultSink)
-  table.insert(outputRows, rows.select({ key = "device", options = sinkLabels, selectedIndex = current and current - 1 or nil,
+  table.insert(outputRows, rows.picker({ key = "device", glyph = rows.deviceGlyph(current and pw.sinkChoices(audio)[current].kind), options = sinkLabels, selectedIndex = current and current - 1 or nil,
     placeholder = "No output", onChange = function(i) request("output", sinkNames[tonumber(i) + 1]) end }))
   local muteButton = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
     variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",
@@ -61,13 +61,12 @@ local function quick(audio)
   local routeButton = ui.button({ glyph = "route", controlSize = "sm", variant = loose > 0 and "secondary" or "ghost",
     tooltip = "Apps and outputs", onClick = function() go("routing") end })
 
-  return {
-    rows.panelTitle("Sound"),
-    rows.card({ key = "output", title = "Output", trailing = muteButton }, outputRows),
-    rows.card({ key = "channels", title = "Channels", trailing = routeButton,
+  return rows.page(rows.panelTitle("Sound"), {
+    rows.section({ key = "output", title = "Output", trailing = muteButton }, outputRows),
+    rows.section({ key = "channels", title = "Channels", trailing = routeButton,
       subtitle = loose > 0 and string.format("%d %s not in a channel", loose, loose == 1 and "app" or "apps") or nil },
       channelRows),
-  }
+  })
 end
 
 local function appIcon(app)
@@ -82,8 +81,8 @@ local function choiceRow(key, leading, label, options, selected, placeholder, on
   return rows.item({ key = key }, {
     leading,
     ui.label({ text = label, flexGrow = 1, maxLines = 1 }),
-    rows.select({ options = options, selectedIndex = selected, placeholder = placeholder, controlSize = "sm",
-      width = 150, onChange = function(index) onPick(tonumber(index) + 1) end }),
+    ui.select({ options = options, selectedIndex = selected, placeholder = placeholder, controlSize = "sm",
+      width = 160, onChange = function(index) onPick(tonumber(index) + 1) end }),
   })
 end
 
@@ -121,14 +120,14 @@ local function routing(audio)
       function(i) request("channel", c.name, targets[i]) end))
   end
 
-  return {
-    ui.row({ key = "back", gap = 6, align = "center", onClick = function() go("quick") end }, {
-      ui.glyph({ name = "chevron-left", size = 18, color = "primary" }),
-      rows.panelTitle("Sound"),
-    }),
-    rows.card({ key = "apps", title = "Apps", subtitle = "Which channel each app plays in" }, appRows),
-    rows.card({ key = "targets", title = "Channel Outputs", subtitle = "Where each channel plays" }, outputRows),
-  }
+  local back = ui.row({ key = "back", gap = 6, align = "center", onClick = function() go("quick") end }, {
+    ui.glyph({ name = "chevron-left", size = 18, color = "primary" }),
+    rows.panelTitle("Sound"),
+  })
+  return rows.page(back, {
+    rows.section({ key = "apps", title = "Apps", subtitle = "Which channel each app plays in" }, appRows),
+    rows.section({ key = "targets", title = "Channel Outputs", subtitle = "Where each channel plays" }, outputRows),
+  })
 end
 
 render = function()
@@ -137,7 +136,7 @@ render = function()
     panel.render(ui.label({ text = "Loading audio devices", color = "on_surface_variant" }))
     return
   end
-  panel.render(ui.scroll({ gap = 10, padding = 4, flexGrow = 1 }, view == "routing" and routing(audio) or quick(audio)))
+  panel.render(ui.scroll({ gap = 12, padding = 4, flexGrow = 1 }, view == "routing" and routing(audio) or quick(audio)))
 end
 
 noctalia.state.watch("audio", function()

@@ -17,59 +17,46 @@ function rows.panelTitle(text)
   return ui.label({ text = text, fontSize = 15, fontWeight = "bold", color = "primary" })
 end
 
-function rows.card(opts, children)
+function rows.section(opts, children)
   local head = { ui.column({ gap = 0, flexGrow = 1 }, {
-    ui.label({ text = opts.title, fontSize = 15, fontWeight = "bold" }),
+    ui.label({ text = opts.title, fontWeight = "bold" }),
     opts.subtitle and ui.label({ text = opts.subtitle, fontSize = 12, color = "on_surface_variant", maxLines = 1 }) or nil,
   }) }
   if opts.trailing then
     table.insert(head, opts.trailing)
   end
-  local body = { ui.row({ gap = 8, align = "center" }, head) }
+  local body = { ui.row({ gap = 8, align = "center", minHeight = 28 }, head) }
   for _, c in ipairs(children) do
     table.insert(body, c)
   end
-  return ui.column({ key = opts.key, gap = 8, padding = 12, radius = 12, fill = "surface_container",
-    border = "outline_variant", borderWidth = 1 }, body)
+  return ui.column({ key = opts.key, gap = 6 }, body)
+end
+
+-- Header, then sections split by separators: content sits on the panel itself, as in macOS menus.
+function rows.page(header, sections)
+  local out = { header }
+  for i, section in ipairs(sections) do
+    if i > 1 then
+      table.insert(out, ui.separator({}))
+    end
+    table.insert(out, section)
+  end
+  return out
 end
 
 function rows.item(opts, children)
-  return ui.row({ key = opts.key, gap = 10, align = "center", paddingH = 10, paddingV = 8, radius = 10,
-    fill = "surface_container_high", onClick = opts.onClick }, children)
+  return ui.row({ key = opts.key, gap = 10, align = "center", paddingV = 2, onClick = opts.onClick }, children)
 end
 
-local function check(selected)
-  return ui.glyph({ name = "check", size = 16, color = "primary", opacity = selected and 1 or 0 })
-end
-
-function rows.device(opts)
-  return rows.item(opts, {
-    ui.glyph({ name = opts.glyph, size = 16, color = opts.selected and "primary" or "on_surface" }),
-    ui.label({ text = opts.label, flexGrow = 1, maxLines = 1, fontWeight = opts.selected and "bold" or nil }),
-    check(opts.selected),
-  })
-end
-
-function rows.action(opts)
-  local children = { ui.label({ text = opts.label, flexGrow = 1, maxLines = 1 }) }
-  if opts.shortcut then
-    table.insert(children, ui.label({ text = opts.shortcut, color = "on_surface_variant", fontSize = 12 }))
+function rows.picker(opts)
+  local children = { ui.glyph({ name = opts.glyph, size = 16, color = "on_surface_variant" }) }
+  if opts.label then
+    table.insert(children, ui.label({ text = opts.label, flexGrow = 1, maxLines = 1 }))
   end
-  if opts.trailing then
-    table.insert(children, opts.trailing)
-  elseif opts.selected ~= nil then
-    table.insert(children, check(opts.selected))
-  end
+  table.insert(children, ui.select({ options = opts.options, selectedIndex = opts.selectedIndex,
+    placeholder = opts.placeholder, controlSize = "sm", width = opts.width, flexGrow = opts.width and 0 or 1,
+    onChange = opts.onChange }))
   return rows.item(opts, children)
-end
-
--- ui.select draws no frame of its own, so it gets the same raised fill as list items.
-function rows.select(opts)
-  local width = opts.width
-  opts.width = nil
-  opts.flexGrow = 1
-  return ui.row({ key = opts.key, width = width, flexGrow = width and 0 or 1, padding = 1, radius = 10,
-    fill = "surface_container_high", border = "outline", borderWidth = 1 }, { ui.select(opts) })
 end
 
 return rows
