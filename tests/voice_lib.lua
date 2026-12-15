@@ -88,6 +88,15 @@ end
 assert(kinds["alsa_output.usb-Fuxi-H3-00.analog-stereo"] == "headphones", "fuxi kind")
 assert(kinds["bluez_output.E6_81_6E_2F_B8_0B.1"] == "bluetooth", "bluetooth kind")
 
+assert(kinds["sink-sunshine-stereo"] == nil, "stream sink hidden with no client")
+audio.defaultSink = "sink-sunshine-stereo"
+local streaming = pw.sinkChoices(audio)
+assert(#streaming == 4 and streaming[4].kind == "stream" and streaming[4].description == "Remote (stream)",
+  "stream sink offered while it is the default")
+audio.defaultSink, audio.streamPeer = "bluez_output.E6_81_6E_2F_B8_0B.1", "notebook"
+streaming = pw.sinkChoices(audio)
+assert(#streaming == 4 and streaming[4].description == "notebook (stream)", "stream sink kept while the peer watches")
+
 local sources = pw.sourceChoices(audio)
 assert(#sources == 1 and sources[1].name == "alsa_input.usb-Fuxi-H3-00.mono-fallback", "sourceChoices")
 assert(#audio.channels == 4 and audio.channels[1].name == "voice.game", "channels in order")

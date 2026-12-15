@@ -157,6 +157,11 @@ local function snapshot()
       return
     end
     audio = pw.snapshot(dump)
+    local remote = noctalia.getenv("XDG_RUNTIME_DIR") .. "/remote/"
+    if noctalia.fileExists(remote .. "serving") then
+      local peer = noctalia.readFile(remote .. "peer")
+      audio.streamPeer = type(peer) == "string" and noctalia.string.trim(peer) or "Remote"
+    end
     audio.outIds, audio.serials = {}, {}
     for _, o in ipairs(dump) do
       local p = o.info and o.info.props
