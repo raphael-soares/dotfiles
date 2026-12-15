@@ -1,15 +1,20 @@
 --!nonstrict
 local State = require("./lib/state.luau")
 local pw = require("./lib/pw.luau")
+local mix = require("./lib/mix.luau")
 
 local RELEASE_TAIL_MS = 200
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
+-- Faders are saved because balance lowers the real node volume underneath them.
+local fadersFile = stateDir .. "/faders.json"
 
 local mic = State.initial()
 local releaseAt = nil
 local audio = nil
 local channelTargets = {}
+local faders = {}
+local balance = 0
 
 local function run(argv)
   noctalia.runAsync(argv)
@@ -77,8 +82,25 @@ local function publishAudio()
   end
   for _, c in ipairs(audio.channels) do
     c.target = channelTargets[c.name] or "output"
+    local balanced = c.name == "voice.game" or c.name == "voice.chat"
+    c.fader = balanced and faders[c.name] or c.volume
   end
+  audio.balance = balance
   noctalia.state.set("audio", audio)
+end
+
+local function setSinkVolume(name, v)
+  run({ "pactl", "set-sink-volume", name, string.format("%d%%", math.floor(v * 100 + 0.5)) })
+end
+
+local function applyBalance()
+  local game, chat = faders["voice.game"], faders["voice.chat"]
+  if not game or not chat then
+    return
+  end
+  local g, c = mix.balanced(game, chat, balance)
+  setSinkVolume("voice.game", g)
+  setSinkVolume("voice.chat", c)
 end
 
 local snapshotPending = false
@@ -108,6 +130,10 @@ local function snapshot()
       for channel, sink in pairs(channelTargets) do
         applyTarget(channel, sink)
       end
+      for _, c in ipairs(audio.channels) do
+        faders[c.name] = faders[c.name] or c.volume
+      end
+      applyBalance()
     end
     publishAudio()
   end)
@@ -128,8 +154,20 @@ local function handle(event, a1, a2)
     saveTargets()
     applyTarget(a1, a2)
     publishAudio()
-  elseif event == "channel-volume" and a1 and a2 then
-    run({ "pactl", "set-sink-volume", a1, string.format("%d%%", math.floor(tonumber(a2) * 100 + 0.5)) })
+  elseif event == "channel-volume" and a1 and a2 and tonumber(a2) then
+    faders[a1] = tonumber(a2)
+    noctalia.mkdirAll(stateDir)
+    noctalia.writeFile(fadersFile, noctalia.json.encode(faders))
+    if a1 == "voice.game" or a1 == "voice.chat" then
+      applyBalance()
+    else
+      setSinkVolume(a1, faders[a1])
+    end
+    publishAudio()
+  elseif event == "balance" and tonumber(a1) then
+    balance = math.max(-1, math.min(1, tonumber(a1)))
+    applyBalance()
+    publishAudio()
   elseif event == "channel-mute" and a1 then
     run({ "pactl", "set-sink-mute", a1, "toggle" })
   elseif event == "app" and a1 and a2 and audio then
@@ -160,6 +198,8 @@ end
 
 local raw = noctalia.readFile(channelsFile)
 channelTargets = raw and noctalia.json.decode(raw) or {}
+local rawFaders = noctalia.readFile(fadersFile)
+faders = rawFaders and noctalia.json.decode(rawFaders) or {}
 
 noctalia.sound.load("on", "sounds/on.ogg", function() end)
 noctalia.sound.load("off", "sounds/off.ogg", function() end)
@@ -200,12 +240,9 @@ noctalia.state.watch("request", function(r)
 end)
 
 function onIpc(event, payload)
-  local words = {}
-  for w in string.gmatch(tostring(payload or event), "%S+") do
+  local words = { event }
+  for w in string.gmatch(tostring(payload or ""), "%S+") do
     table.insert(words, w)
-  end
-  if payload == nil or payload == "" then
-    words = { event }
   end
   handle(words[1], words[2], words[3])
 end
