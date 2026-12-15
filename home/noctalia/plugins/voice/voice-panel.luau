@@ -74,9 +74,18 @@ local function render()
     stateCard(mic),
     rows.card({ key = "mode", title = "Mode",
       trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      ui.row({ key = "modes" }, { ui.segmented({ flexGrow = 1, selectedIndex = open and 1 or 0, options = {
-        { label = "Push to Talk", value = "ptt" }, { label = "Open Mic", value = "open" } },
-        onChange = function(_, value) if (value == "open") ~= open then request("mode") end end }) }),
+      ui.select({ key = "modes", options = { "Push to Talk", "Open Mic", "Muted" },
+        selectedIndex = mic.muted and 2 or (open and 1 or 0),
+        onChange = function(index)
+          local value = ({ "ptt", "open", "muted" })[tonumber(index) + 1]
+          if value == "muted" then
+            if not mic.muted then request("mute") end
+            return
+          end
+          -- While muted, mode only changes what unmute returns to, so set it first.
+          if (value == "open") ~= open then request("mode") end
+          if mic.muted then request("mute") end
+        end }),
     }),
     rows.card({ key = "input", title = "Input" }, inputRows),
   }
