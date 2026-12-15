@@ -48,23 +48,37 @@ local function render()
     return
   end
   local open = mic.mode == "open"
-  local inputs = {}
   local current = noctalia.state.get("input")
-  for _, s in ipairs(pw.sourceChoices(audio)) do
-    table.insert(inputs, rows.device({ key = "in:" .. s.name, glyph = rows.deviceGlyph("mic"), label = s.description,
-      selected = s.name == current, onClick = function() request("input", s.name) end }))
+  local names, labels, source = {}, {}, nil
+  for i, src in ipairs(pw.sourceChoices(audio)) do
+    names[i] = src.name
+    labels[i] = src.description
+    if src.name == current then
+      source = src
+    end
   end
+  local selected = table.find(names, current)
+  local inputRows = {}
+  if source then
+    table.insert(inputRows, ui.row({ key = "gain", gap = 8, align = "center" }, {
+      ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(source.volume, 1), flexGrow = 1,
+        onChange = function(v) request("input-volume", source.name, string.format("%d%%", math.floor(tonumber(v) * 100 + 0.5))) end }),
+      ui.row({ width = 48, justify = "end" }, { ui.label({ text = string.format("%d%%", math.floor(source.volume * 100 + 0.5)),
+        fontWeight = "bold" }) }),
+    }))
+  end
+  table.insert(inputRows, ui.select({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
+    placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
   local list = {
     rows.panelTitle("Voice"),
     stateCard(mic),
     rows.card({ key = "mode", title = "Mode",
       trailing = ui.label({ text = "Alt F3", fontSize = 12, color = "on_surface_variant" }) }, {
-      rows.action({ key = "ptt", label = "Push to Talk", selected = not open,
-        onClick = function() if open then request("mode") end end }),
-      rows.action({ key = "open", label = "Open Mic", selected = open,
-        onClick = function() if not open then request("mode") end end }),
+      ui.row({ key = "modes" }, { ui.segmented({ flexGrow = 1, selectedIndex = open and 1 or 0, options = {
+        { label = "Push to Talk", value = "ptt" }, { label = "Open Mic", value = "open" } },
+        onChange = function(_, value) if (value == "open") ~= open then request("mode") end end }) }),
     }),
-    rows.card({ key = "input", title = "Input" }, inputs),
+    rows.card({ key = "input", title = "Input" }, inputRows),
   }
   if #audio.listeners > 0 then
     table.insert(list, ui.row({ key = "users", gap = 6, align = "center", paddingH = 4 }, {

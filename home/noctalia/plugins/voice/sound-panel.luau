@@ -41,11 +41,14 @@ local function quick(audio)
       percentLabel(master.volume),
     }),
   }
-  for _, s in ipairs(pw.sinkChoices(audio)) do
-    table.insert(outputRows, rows.device({ key = "out:" .. s.name, glyph = rows.deviceGlyph(s.kind),
-      label = s.description, selected = s.name == audio.defaultSink,
-      onClick = function() request("output", s.name) end }))
+  local sinkNames, sinkLabels = {}, {}
+  for i, s in ipairs(pw.sinkChoices(audio)) do
+    sinkNames[i] = s.name
+    sinkLabels[i] = s.description
   end
+  local current = table.find(sinkNames, audio.defaultSink)
+  table.insert(outputRows, ui.select({ key = "device", options = sinkLabels, selectedIndex = current and current - 1 or nil,
+    placeholder = "No output", onChange = function(i) request("output", sinkNames[tonumber(i) + 1]) end }))
   local muteButton = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
     variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",
     onClick = function() request("master-mute") end })

@@ -142,6 +142,8 @@ local function handle(event, a1, a2)
     end
   elseif event == "master-volume" and a1 then
     run({ "pactl", "set-sink-volume", "@DEFAULT_SINK@", a1 })
+  elseif event == "input-volume" and a1 and a2 then
+    run({ "pactl", "set-source-volume", a1, a2 })
   elseif event == "master-mute" then
     run({ "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle" })
   end
