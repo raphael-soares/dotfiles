@@ -796,8 +796,9 @@ color = "on_surface"
 detached_panel = true
 drawer = true
 # Desktop entry icons: the clients ship their own artwork, the launchers point at the official one.
+# Steam is left out: its game shortcuts also run steam, so it would match one of them.
 icon_type = "desktop"
-icon_override_blacklist = ["syncfast"]
+icon_override_blacklist = ["syncfast", "steam"]
 
 [widget.voice]
 type = "raphael/voice:voice"
