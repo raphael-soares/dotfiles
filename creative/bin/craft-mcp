@@ -155,7 +155,7 @@ class Proxy:
             "name": "open_window",
             "description": (
                 f"Open the {t} window so the owner can watch and edit along, and carry the work into it. "
-                f"Only when the owner asks. Save the current document under ~/Creative first and pass its path: "
+                f"Only when the owner asks. Save the current document under ~/Drive/Documents first and pass its path: "
                 f"unsaved work in the windowless engine does not travel. If {t} is already open, this joins "
                 f"that window instead of opening another."
             ),

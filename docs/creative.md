@@ -1,7 +1,8 @@
 # ArtCraft apps in omp
 
 omp drives the ArtCraft Crafting Apps (Flatpaks installed with the ArtCraft
-Launcher). By default the agent works without a window, on files in `~/Creative`.
+Launcher). By default the agent works without a window, on files in
+`~/Drive/Documents` (`~/Documents` links there; the apps get the real path).
 When the owner asks to see the work, the agent calls `open_window`: the app opens
 on the saved file, and from then on the agent and the owner edit the same
 document, with one History and one Ctrl+Z. When the owner closes the window, the
@@ -17,7 +18,7 @@ The `creative` module (only on `fedora`) has one table, `creative/apps`, a proxy
 |---|---|---|---|
 | VectorCraft | 7979 | no | |
 | LightCraft | 7980 | no | `--compact` (409 tools otherwise) |
-| PhotoCraft | 7981 | yes | automation roots on `~/Creative`, its CLI refuses absolute paths without them |
+| PhotoCraft | 7981 | yes | automation roots on `~/Drive/Documents`, its CLI refuses absolute paths without them |
 | WordCraft | none | no | windowless only: 0.18.1 keeps the window's key per Flatpak instance, so the server cannot find it, and upstream refuses `--connect` for now (wordcraft#7124) |
 | GridCraft | 7983 | yes | |
 | FilmCraft | 7984 | yes | |
@@ -54,10 +55,10 @@ server and fails that one call with "Open <path> to continue".
 |---|---|
 | App table | `creative/apps` |
 | Proxy and deploy step | `creative/bin` → `~/.local/bin` |
-| Port, token, `~/Creative` access | `flatpak override --user --show ai.storyteller.<app>` |
+| Port, token, `~/Drive/Documents` access | `flatpak override --user --show ai.storyteller.<app>` |
 | omp server list | `~/.omp/agent/.mcp.json`, written by the deploy for installed apps |
 | App output when the proxy opens a window | `~/.local/state/dotfiles/creative/<app>.log` |
-| Files the agent works on | `~/Creative` |
+| Files the agent works on | `~/Drive/Documents` |
 
 ## Add an app
 
@@ -74,15 +75,3 @@ app; a new one needs no skill of its own.
 The app reads its port from the Flatpak override when it starts. A window opened
 before the first deploy does not listen, and `open_window` says so. Closing and
 reopening the app fixes it, from the menu or by asking the agent again.
-
-## Folders
-
-`~/Creative` holds `Library/` (third-party assets, music included), `Styles/<nome>/`
-(own visual identities), `Projects/<Área>/<projeto>/` with one folder per deliverable,
-and `Archive/` for finished work.
-
-## Backup
-
-`~/Creative` lives only on `fedora`, outside the `~/Drive` sync,
-and nothing backs it up now. A backup, when wanted, is a syncfast backup on
-that machine (see `docs/home.md`, Backups).

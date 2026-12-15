@@ -4,7 +4,6 @@ set -euo pipefail
 REPO=${1:?usage: creative-deploy <repo>}
 MCP_JSON=$HOME/.omp/agent/.mcp.json
 
-mkdir -p "$HOME/Creative"
 installed=()
 while IFS='|' read -r name port token _ || [[ -n $name ]]; do
   name=${name// /} port=${port// /} token=${token// /}
@@ -14,7 +13,7 @@ while IFS='|' read -r name port token _ || [[ -n $name ]]; do
   installed+=("$name")
   upper=${name^^}
   # shellcheck disable=SC2088
-  flags=('--filesystem=~/Creative')
+  flags=('--filesystem=~/Drive/Documents')
   [[ $port == - ]] || flags+=(--env="${upper}_CONTROL_PORT=$port")
   if [[ $token == token ]]; then
     value=$(flatpak override --user --show "$id" | sed -n "s/^${upper}_CONTROL_TOKEN=//p" | tail -1)
@@ -22,8 +21,10 @@ while IFS='|' read -r name port token _ || [[ -n $name ]]; do
     flags+=(--env="${upper}_CONTROL_TOKEN=$value")
   fi
   if [[ $name == photocraft ]]; then
-    flags+=(--env="PHOTOCRAFT_AUTOMATION_READ_ROOT=$HOME/Creative" --env="PHOTOCRAFT_AUTOMATION_WRITE_ROOT=$HOME/Creative")
+    flags+=(--env="PHOTOCRAFT_AUTOMATION_READ_ROOT=$HOME/Drive/Documents" --env="PHOTOCRAFT_AUTOMATION_WRITE_ROOT=$HOME/Drive/Documents")
   fi
+  # Reset first so grants from an old layout (~/Design, ~/Creative) do not linger.
+  flatpak override --user --reset "$id"
   flatpak override --user "${flags[@]}" "$id"
 done <"$REPO/creative/apps"
 

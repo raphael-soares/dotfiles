@@ -68,7 +68,6 @@ out of its sight.
 |`~/Pictures`|`Screenshots`, `Icons`, `Wallpaper` (link to `~/Drive/Personal/Wallpaper`)|both|
 |`~/Videos`|`Recordings` (screen recordings, OBS and GSR, both machines), `Clips` (GSR replay saves, fedora only)|both|
 |`~/Code/<Area>/[<system>/]<repo>`|every git repo; git is the sync. TEAjudo's monorepo is `~/Code/TEAjudo/teajudo`|both|
-|`~/Creative`|`Projects/<Area>/<project>/` (video, audio, art and brand together), `Library/` (third-party assets), `Styles/` (own identities), `Archive/`|home PC|
 |`~/Games`|what is downloaded by hand: `PC`, `Switch`, `ROMs/<console>`; Steam stays in `~/.local/share/Steam`|home PC|
 |`~/Media`|consumption, one folder per type: `Movies`, `Shows` (series and anime), `Books`, `Downloads`; one tree so Radarr and Sonarr can hardlink|home PC|
 - Captures use one name pattern, the local time: `Screenshot_AAAAMMDD_HHMMSS.png` in `~/Pictures/Screenshots`, `Recording_AAAAMMDD_HHMMSS.mp4` in `~/Videos/Recordings`, `Clip_AAAAMMDD_HHMMSS.mp4` in `~/Videos/Clips`. OBS keeps its own config per machine, so set `FilenameFormatting` there to match.

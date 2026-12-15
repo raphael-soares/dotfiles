@@ -23,9 +23,11 @@ próprio servidor, não daqui. Como funciona por dentro: `docs/creative.md`.
    (`command_list`, `list_commands` ou `commands`, conforme o app) antes de
    chamar algo. Os apps estão em alfa e renomeiam comandos entre versões: nunca
    use nome de comando de memória.
-3. Trabalhe sem janela, em `~/Creative/Projects/<Área>/<projeto>/<peça>/`, e
-   salve no formato nativo do app. Exportação (SVG, PNG, PDF, DOCX...) só quando
-   o dono pedir, ao lado do nativo.
+3. Trabalhe sem janela, em `~/Drive/Documents/<Área>/<projeto>/` (é o
+   `~/Documents`; passe sempre o caminho real, `~/Drive/Documents`, porque o
+   sandbox do app só enxerga esse), e salve no formato nativo do app.
+   Exportação (SVG, PNG, PDF, DOCX...) só quando o dono pedir, ao lado do
+   nativo.
 4. Antes de dizer pronto, renderize (`render_preview`, `render_page`,
    `render_frame`, `screenshot`; o que o app tiver), olhe a imagem e corrija.
 
@@ -52,8 +54,8 @@ próprio servidor, não daqui. Como funciona por dentro: `docs/creative.md`.
 - Repasse a mensagem do servidor ao dono em vez de contornar.
 - "close and reopen <App>": o app foi aberto antes do deploy e não escuta o
   agente. Peça para fechar e abrir de novo, depois `open_window` outra vez.
-- "automation path rejected" ou "files confined": o app só lê e grava dentro de
-  `~/Creative`. Copie o arquivo para lá.
+- "automation path rejected", "files confined" ou arquivo não encontrado: o app
+  só lê e grava dentro de `~/Drive/Documents`. Copie o arquivo para lá.
 - Servidor que cai no `initialize` com erro de flag: a versão nova do app mudou
   o `mcp`. Compare com `flatpak run --command=<app>-cli ai.storyteller.<app> mcp
   --help` e ajuste a linha dele em `creative/apps`.
@@ -67,7 +69,7 @@ Nada de skill nova: basta registrar.
 2. Uma linha em `creative/apps` no dotfiles, com as flags de
    `<app>-cli mcp --help`: porta livre se o app tiver janela controlável,
    `token` se a ajuda pedir, `--compact` se a lista de ferramentas for enorme,
-   raízes de automação em `~/Creative` se ele exigir.
+   raízes de automação em `~/Drive/Documents` se ele exigir.
 3. `dotter deploy` no fedora e `/mcp reload` no omp.
 
 O que valer a pena lembrar sobre o app novo entra em "Notas por app", em poucas
@@ -102,4 +104,4 @@ acima.
   `para.alignLeft`, `para.indents` e `para.lineSpacing`.
 
 **PhotoCraft**
-- Só aceita caminho dentro de `~/Creative`.
+- Só aceita caminho dentro de `~/Drive/Documents`.
