@@ -53,6 +53,10 @@ default_target_type = "symbolic"
 "hyprland/noctalia/plugins/hypr-active-workspace" = { type = "symbolic", target = "~/.config/noctalia-plugins/hypr-active-workspace", recurse = false }
 "hyprland/noctalia/plugins/hypr-displays" = { type = "symbolic", target = "~/.config/noctalia-plugins/hypr-displays", recurse = false }
 "hyprland/noctalia/plugins/hypr-remote" = { type = "symbolic", target = "~/.config/noctalia-plugins/hypr-remote", recurse = false }
+"hyprland/noctalia/plugins/voice" = { type = "symbolic", target = "~/.config/noctalia-plugins/voice", recurse = false }
+"hyprland/audio/pipewire/60-voice-nodes.conf" = "~/.config/pipewire/pipewire.conf.d/60-voice-nodes.conf"
+"hyprland/audio/wireplumber/60-voice-default-channel.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf"
+"hyprland/audio/wireplumber/scripts/voice-default-channel.lua" = "~/.local/share/wireplumber/scripts/voice-default-channel.lua"
 "hyprland/noctalia/base.toml" = "~/.config/noctalia/base.toml"
 "hyprland/noctalia/forest-4.jpg" = "~/Pictures/Wallpaper/forest-4.jpg"
 "hyprland/noctalia/ghostty.conf" = "~/.config/ghostty/machine.conf"
@@ -84,10 +88,6 @@ default_target_type = "symbolic"
 "home/noctalia/fedora-symbolic.svg" = "~/.config/noctalia/icons/fedora-symbolic.svg"
 "home/syncfast/config.toml" = "~/.config/syncfast/config.toml"
 "home/openrgb/OFF.orp" = "~/.config/OpenRGB/OFF.orp"
-"home/noctalia/plugins/voice" = { type = "symbolic", target = "~/.config/noctalia-plugins/voice", recurse = false }
-"home/audio/pipewire/60-voice-nodes.conf" = "~/.config/pipewire/pipewire.conf.d/60-voice-nodes.conf"
-"home/audio/wireplumber/60-voice-default-channel.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf"
-"home/audio/wireplumber/scripts/voice-default-channel.lua" = "~/.local/share/wireplumber/scripts/voice-default-channel.lua"
 
 [media.files]
 "media/compose.yaml" = { type = "symbolic", target = "~/.config/media/compose.yaml" }

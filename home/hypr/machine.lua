@@ -11,14 +11,6 @@ function M.setup()
     hl.exec_cmd("flatpak run com.dec05eba.gpu_screen_recorder gsr-ui")
   end)
 
-  local voice = "noctalia msg plugin raphael/voice:core all "
-  hl.bind("ALT + F1", hl.dsp.exec_cmd(voice .. "talk-press"), { non_consuming = true })
-  hl.bind("ALT + F1", hl.dsp.exec_cmd(voice .. "talk-release"), { release = true, non_consuming = true })
-  -- ALT can come up before F1; releasing it must also close the mic.
-  hl.bind("ALT + Alt_L", hl.dsp.exec_cmd(voice .. "talk-release"), { release = true, non_consuming = true })
-  hl.bind("ALT + F2", hl.dsp.exec_cmd(voice .. "mute"))
-  hl.bind("ALT + F3", hl.dsp.exec_cmd(voice .. "mode"))
-
   -- The bar sits at the bottom here, so the run prompt goes above it.
   hl.window_rule({
     name = "move-hyprland-run",

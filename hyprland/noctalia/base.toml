@@ -13,7 +13,7 @@ order = [ "default" ]
     compositor_blur = false
     concave_edge_corners = false
     contact_shadow = true
-    end = [ "tray", "clipboard", "notifications", "battery", "network", "bluetooth", "volume", "input_volume", "remote", "clock" ]
+    end = [ "tray", "clipboard", "notifications", "battery", "network", "bluetooth", "voice", "sound", "remote", "clock" ]
     hover_highlight = false
     margin_edge = -1
     margin_ends = -1
@@ -32,7 +32,8 @@ minimum_brightness = 0.099999997764825821
 sync_all_monitors = true
 
 [control_center]
-hidden_tabs = [ "media", "weather", "screen-time" ]
+hidden_tabs = [ "media", "weather", "screen-time", "audio" ]
+shortcuts = [ { type = "wifi" }, { type = "bluetooth" }, { type = "caffeine" }, { type = "nightlight" }, { type = "notification" }, { type = "raphael/voice:mixer" } ]
 sidebar = "full"
 sidebar_section = "none"
 width = 880
@@ -514,7 +515,7 @@ browser_placement = "floating"
 w-engine-panel_position = "center"
 
 [plugins]
-enabled = [ "raphael/hypr-displays", "raphael/hypr-active-workspace", "raphael/hypr-remote" ]
+enabled = [ "raphael/hypr-displays", "raphael/hypr-active-workspace", "raphael/hypr-remote", "raphael/voice" ]
 
     [[plugins.source]]
     kind = "git"
@@ -777,10 +778,6 @@ scale = 1.05
 [widget.control-center]
 glyph = "adjustments-horizontal"
 
-[widget.input_volume]
-hide_when_inactive = true
-show_label = false
-
 [widget.network]
 show_label = false
 show_vpn_label = true
@@ -791,11 +788,13 @@ hide_when_no_unread = true
 [widget.remote]
 type = "raphael/hypr-remote:remote"
 
+[widget.sound]
+type = "raphael/voice:sound"
+
 [widget.tray]
 color = "on_surface"
 detached_panel = true
 drawer = true
 
-[widget.volume]
-hide_when_inactive = true
-show_label = false
+[widget.voice]
+type = "raphael/voice:voice"
