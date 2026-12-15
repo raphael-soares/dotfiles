@@ -6,6 +6,7 @@ local RELEASE_TAIL_MS = 200
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
 local appsFile = stateDir .. "/apps.json"
+local inputFile = stateDir .. "/input"
 
 local mic = State.initial()
 local releaseAt = nil
@@ -19,8 +20,8 @@ end
 
 local function publishMic()
   local label = State.label(mic)
-  noctalia.state.set("mic", { text = label.text, tone = label.tone, returnLive = label.returnLive,
-    open = State.micOpen(mic), mode = mic.mode, muted = mic.muted })
+  noctalia.state.set("mic", { text = label.text, tone = label.tone,
+    open = State.micOpen(mic), mode = mic.mode })
 end
 
 -- A screenshot editor is a fullscreen window, which overlay layers still cover, so it hides the indicator.
@@ -38,8 +39,8 @@ local function setMic(next)
     else
       noctalia.layer.hide("mic-indicator")
     end
-  elseif prev.mode ~= mic.mode or prev.muted ~= mic.muted then
-    noctalia.sound.play(mic.muted and "off" or "on")
+  elseif prev.mode ~= mic.mode then
+    noctalia.sound.play("on")
   end
   local osd = State.osd(prev, mic)
   if osd then
@@ -99,10 +100,38 @@ local function applyApps()
   end
 end
 
+local input = noctalia.readFile(inputFile)
+input = input and input:match("^%s*(.-)%s*$") or nil
+local inputApplied = nil
+
+-- voice.mic.in follows the picked mic by serial, which changes when the device comes back,
+-- so every snapshot points it again; with no pick it takes the first USB mic, then any mic.
+local function applyInput()
+  local name = input
+  if not name or not audio.serials[name] then
+    name = nil
+    for _, s in ipairs(pw.sourceChoices(audio)) do
+      if not name or (s.name:find("usb") and not name:find("usb")) then
+        name = s.name
+      end
+    end
+  end
+  local serial = name and audio.serials[name]
+  local key = serial and audio.micInId and audio.micInId .. ":" .. serial
+  if key and key ~= inputApplied then
+    inputApplied = key
+    run({ "pw-metadata", tostring(audio.micInId), "target.object", tostring(serial), "Spa:Id" })
+  end
+  if name ~= noctalia.state.get("input") then
+    noctalia.state.set("input", name)
+  end
+end
+
 local function publishAudio()
   if not audio then
     return
   end
+  applyInput()
   for _, c in ipairs(audio.channels) do
     c.target = channelTargets[c.name] or "output"
   end
@@ -117,7 +146,11 @@ local function snapshot()
     return
   end
   snapshotPending = true
-  noctalia.runAsync({ "pw-dump" }, function(result)
+  -- During a call the full dump is ~800 KB and decoding it overran noctalia's callback CPU budget;
+  -- jq keeps only what pw.snapshot reads.
+  noctalia.runAsync({ "sh", "-c", "pw-dump | jq -c '[.[] | select(.type == \"PipeWire:Interface:Node\""
+    .. " or .type == \"PipeWire:Interface:Link\" or .type == \"PipeWire:Interface:Metadata\")"
+    .. " | if .info.params then .info.params |= {Props} else . end]'" }, function(result)
     snapshotPending = false
     local dump = result.exitCode == 0 and noctalia.json.decode(result.stdout)
     if not dump then
@@ -131,6 +164,8 @@ local function snapshot()
         audio.serials[p["node.name"]] = p["object.serial"]
         if p["node.name"]:find("^voice%..*%.out$") then
           audio.outIds[p["node.name"]] = o.id
+        elseif p["node.name"] == "voice.mic.in" then
+          audio.micInId = o.id
         end
       end
     end
@@ -145,36 +180,15 @@ local function snapshot()
   end)
 end
 
-local presetFile = noctalia.expandPath("~/.var/app/com.github.wwmm.easyeffects/data/easyeffects/input/Microphone.json")
-local extras = { noise = false, hear = false }
-
-local function readNoise()
-  local raw = noctalia.readFile(presetFile)
-  local preset = raw and noctalia.json.decode(raw)
-  local stage = preset and preset.input and preset.input["deepfilternet#0"]
-  extras.noise = stage ~= nil and not stage.bypass
-  return preset
-end
-
--- Only the DeepFilterNet stage is bypassed: the global bypass would also hit the output side.
-local function setNoise(on)
-  local preset = readNoise()
-  if not preset or not preset.input["deepfilternet#0"] then
-    return
-  end
-  preset.input["deepfilternet#0"].bypass = not on
-  noctalia.writeFile(presetFile, noctalia.json.encode(preset))
-  run({ "flatpak", "run", "--command=easyeffects", "com.github.wwmm.easyeffects", "-l", "Microphone" })
-  extras.noise = on
-  noctalia.state.set("extras", extras)
-end
+local extras = { hear = false }
 
 -- runAsync returns no handle, so the loopback is found again by its node name.
--- It taps the processed mic before the Push to Talk mute and skips the channels, so the check never depends on them.
+-- It taps the physical mic before the Push to Talk mute and skips the channels, so the check never depends on them.
 local function setHear(on)
-  if on and not extras.hear then
+  local source = noctalia.state.get("input")
+  if on and not extras.hear and source then
     local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
-    run({ "pw-loopback", "-n", "voice.monitor", "-C", "easyeffects_source", "-P", sink })
+    run({ "pw-loopback", "-n", "voice.monitor", "-C", source, "-P", sink })
   elseif not on then
     run({ "pkill", "-f", "pw-loopback -n voice.monitor" })
   end
@@ -185,13 +199,20 @@ end
 local dirtyAt = nil
 
 local function handle(event, a1, a2)
-  if event == "talk-press" or event == "talk-release" or event == "mute" or event == "mode" then
+  if event == "talk-press" or event == "talk-release" or event == "mode" then
     applyMic(event)
   elseif event == "output" and a1 then
     run({ "pactl", "set-default-sink", a1 })
   elseif event == "input" and a1 then
-    run(pw.inputCommand(a1))
-    noctalia.state.set("input", a1)
+    input = a1
+    noctalia.mkdirAll(stateDir)
+    noctalia.writeFile(inputFile, a1)
+    publishAudio()
+    if extras.hear then
+      local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
+      run({ "sh", "-c", "pkill -f '[p]w-loopback -n voice.monitor'; exec pw-loopback -n voice.monitor -C \"$1\" -P \"$2\"",
+        "sh", a1, sink })
+    end
   elseif event == "channel" and a1 and a2 then
     channelTargets[a1] = a2 ~= "output" and a2 or nil
     saveTargets()
@@ -217,8 +238,6 @@ local function handle(event, a1, a2)
     run({ "pactl", "set-source-volume", a1, a2 })
   elseif event == "master-mute" then
     run({ "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle" })
-  elseif event == "noise" and a1 then
-    setNoise(a1 == "on")
   elseif event == "hear" and a1 then
     setHear(a1 == "on")
   elseif event == "capture" and a1 then
@@ -239,11 +258,8 @@ appTargets = raw and noctalia.json.decode(raw) or {}
 noctalia.sound.load("on", "sounds/on.ogg", function() end)
 noctalia.sound.load("off", "sounds/off.ogg", function() end)
 
-local rc = noctalia.readFile("~/.var/app/com.github.wwmm.easyeffects/config/easyeffects/db/easyeffectsrc")
-noctalia.state.set("input", rc and string.match(rc, "\ninputDevice=([^\n]+)") or nil)
-
 run({ "pactl", "set-source-mute", "voice.mic", "1" })
-readNoise()
+
 setHear(false)
 publishMic()
 snapshot()

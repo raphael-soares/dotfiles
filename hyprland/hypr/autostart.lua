@@ -4,8 +4,6 @@
 local apps = {
   "noctalia",
   "flatpak run io.github.raphael_soares.syncfast --start-hidden",
-  -- A user unit, so it comes back when PipeWire restarts (systemd/easyeffects.service).
-  "systemctl --user start easyeffects.service",
   "zapfast --start-hidden",
   "spotifast --start-hidden",
   "udiskie --automount --no-notify --no-tray",

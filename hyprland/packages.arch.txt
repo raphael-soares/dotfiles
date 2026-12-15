@@ -27,3 +27,4 @@ greetd
 noctalia-greeter
 libnotify
 pavucontrol
+cava

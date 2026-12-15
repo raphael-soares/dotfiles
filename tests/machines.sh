@@ -54,7 +54,6 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .config/noctalia-plugins/voice .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
   .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
   .config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf
-  .config/systemd/user/easyeffects.service
   .local/share/wireplumber/scripts/voice-default-channel.lua)
 [[ ! -e $H/.config/noctalia-plugins/hypr-shots ]] || fail "the old screenshot plugin is still deployed"
 laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
@@ -71,7 +70,7 @@ else
   fail "hook was not rendered"
 fi
 hook_has() { [[ -f $hook ]] && grep -q -- "$1" "$hook"; }
-shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh processAllInputs)
+shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh 'com.github.wwmm.easyeffects.desktop')
 laptop_only_in_hook=(enterprise)
 desktop_only_in_hook=(media-deploy creative-deploy)
 # The deploy configures; installing, downloading and anything needing root is printed

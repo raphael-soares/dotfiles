@@ -43,7 +43,7 @@ end
 show = function(id)
   page = id
   if id == "microphone" then
-    bars.start()
+    bars.start(noctalia.state.get("input"))
   else
     bars.stop()
   end
@@ -138,7 +138,6 @@ local function pageBody(audio)
       table.insert(body, monitorCard(state.open))
     end
     table.insert(body, sections.input(audio, noctalia.state.get("input"), {
-      switchRow("noise", "Noise Removal", extras.noise == true, "noise"),
       switchRow("hear", "Hear Myself", extras.hear == true, "hear"),
     }))
     local listeners = sections.listeners(audio)
@@ -172,9 +171,16 @@ render = function()
   }))
 end
 
-for _, key in ipairs({ "audio", "mic", "input", "extras" }) do
+for _, key in ipairs({ "audio", "mic", "extras" }) do
   noctalia.state.watch(key, function() render() end)
 end
+
+noctalia.state.watch("input", function(source)
+  if page == "microphone" then
+    bars.restart(source)
+  end
+  render()
+end)
 
 function onOpen()
   show("sound")

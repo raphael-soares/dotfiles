@@ -9,8 +9,7 @@ pw.channels = {
 }
 
 local function ours(name)
-  return name:find("^voice%.") or name:find("^easyeffects") or name:find("^ee_")
-    or name:find("^sink%-sunshine")
+  return name:find("^voice%.") or name:find("^sink%-sunshine")
 end
 
 function pw.kind(n)
@@ -173,10 +172,6 @@ function pw.sourceChoices(audio)
     end
   end
   return out
-end
-
-function pw.inputCommand(name)
-  return { noctalia.pluginDir() .. "/bin/voice-set-input", name }
 end
 
 return pw

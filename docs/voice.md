@@ -9,10 +9,10 @@ virtual nodes, so changing headsets never means editing config.
 | Key | Does |
 | --- | --- |
 | ALT+F1 (hold) | Push to talk: the mic is open while held, plus a 200 ms tail |
-| ALT+F2 | Mute or unmute |
 | ALT+F3 | Switch between Push to talk and Open mic |
 
-The bar's Voice panel does the same with the mouse.
+The bar's Voice panel does the same with the mouse; right-clicking the mic icon
+switches the mode like ALT+F3.
 
 ## States
 
@@ -21,12 +21,10 @@ The bar's Voice panel does the same with the mouse.
 | PTT | closed | Push to talk, waiting |
 | Talking | open | Push to talk, key held |
 | LIVE | open | Open mic |
-| Muted · PTT | closed | Muted, returns to push to talk |
-| Muted · Open | closed | Muted, returns to open mic (the word Open is red) |
 
-Each session starts in Push to talk, unmuted. While muted, ALT+F3 changes what
-unmute returns to and ALT+F1 does nothing. A red mic icon in the top
-right corner shows over fullscreen games whenever the mic is open.
+Each session starts in Push to talk. There is no separate mute: going back to
+Push to talk is how the mic closes. A red mic icon in the top right corner shows
+over fullscreen games whenever the mic is open.
 
 ## Where things live
 
@@ -37,16 +35,15 @@ right corner shows over fullscreen games whenever the mic is open.
 | Bar widgets, panels, state | `hyprland/noctalia/plugins/voice/` |
 | Keys | `hyprland/hypr/keymaps.lua` |
 | Channel destinations chosen in the panel | `~/.local/state/voice/channels.json` |
+| Mic picked in the panel | `~/.local/state/voice/input` |
 | Which app plays into which channel | WirePlumber's own `stream-properties` |
 
-Mic path: physical mic, EasyEffects (noise removal), `voice.mic`. Point
-Discord, games and recorders at `Mic`. The mute lives on `voice.mic`, so it
-works in every app at once.
+Mic path: physical mic, `voice.mic`, with no processing in between: Discord and
+Teams remove noise themselves. Point Discord, games and recorders at `Mic`. The
+mute lives on `voice.mic`, so it works in every app at once.
 
-The EasyEffects input preset `Microphone` lives in `hyprland/easyeffects/`. Deploy
-copies it to a machine that has none and turns on `processAllInputs`, so the mic is
-cleaned even when no app records it; after that the plugin owns the copy. Easy Effects
-runs as the user unit `easyeffects.service`, which brings it back when PipeWire restarts.
+The Input picker points `voice.mic.in` at one physical mic. With no pick, or
+while the picked one is unplugged, it takes the first USB mic, then any mic.
 
 ## Adding a channel
 

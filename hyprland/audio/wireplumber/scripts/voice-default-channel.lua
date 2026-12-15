@@ -4,8 +4,7 @@ lutils = require ("linking-utils")
 log = Log.open_topic ("s-linking")
 
 local function own (name)
-  return name ~= nil and (name:find ("^voice%.") or name:find ("^easyeffects")
-    or name:find ("^ee_"))
+  return name ~= nil and name:find ("^voice%.") ~= nil
 end
 
 SimpleEventHook {

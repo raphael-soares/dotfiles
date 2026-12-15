@@ -19,28 +19,15 @@ expect(run(), "Push to Talk", false, "initial")
 expect(run("talk-press"), "Talking", true, "press in PTT")
 expect(run("talk-press", "talk-release"), "Push to Talk", false, "release in PTT")
 
-expect(run("mute"), "Push to Talk", false, "mute does nothing in push to talk")
-expect(run("mute", "talk-press"), "Talking", true, "push to talk still works after a mute press")
-
-local mutedOpen = run("mode", "mute")
-expect(mutedOpen, "Muted", false, "mute in open")
-assert(State.label(mutedOpen).returnLive == true, "muted open mic warns that unmute is live")
-expect(run("mode", "mute", "mute"), "LIVE", true, "unmute returns to open")
-expect(run("mode", "mute", "talk-press"), "Muted", false, "push to talk key does nothing while muted")
-
-expect(run("mode", "mute", "mode"), "Push to Talk", false, "leaving open mic drops the mute")
-expect(run("mode", "mute", "mode", "mode"), "LIVE", true, "coming back to open mic is unmuted")
-
 expect(run("talk-press", "mode"), "LIVE", true, "mode while talking")
 expect(run("talk-press", "mode", "talk-release"), "LIVE", true, "release after mode while talking")
 expect(run("mode", "talk-press", "talk-release"), "LIVE", true, "press and release in open")
 expect(run("mode", "mode"), "Push to Talk", false, "mode back to ptt")
 
 local function same(a, b)
-  return a.mode == b.mode and a.muted == b.muted and a.talking == b.talking
+  return a.mode == b.mode and a.talking == b.talking
 end
 assert(same(run("mode", "reset"), State.initial()), "reset from LIVE")
-assert(same(run("mode", "mute", "reset"), State.initial()), "reset from Muted")
 assert(same(run("talk-press", "reset"), State.initial()), "reset while talking")
 
 local base = State.initial()
@@ -50,9 +37,8 @@ State.apply(base, "mode")
 assert(base.mode == "ptt", "apply must not mutate its input")
 
 assert(State.osd(run(), run("talk-press")) == "Microphone: Talking", "osd talking")
-assert(State.osd(run("mode"), run("mode", "mute")) == "Microphone: Muted", "osd mute")
-assert(State.osd(run(), run("mute")) == nil, "osd no change")
-assert(State.osd(run("mode", "mute"), run("mode", "mute", "mute")) == "Microphone: LIVE", "osd unmute into live")
+assert(State.osd(run(), run("mode")) == "Microphone: LIVE", "osd open mic")
+assert(State.osd(run("mode"), run("mode", "mode")) == "Microphone: Push to Talk", "osd back to ptt")
 
 local pw = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/pw.luau")
 
@@ -73,13 +59,11 @@ local dump = {
   node(4, "voice.chat", "Audio/Sink"),
   node(5, "voice.media", "Audio/Sink"),
   node(6, "voice.system", "Audio/Sink"),
-  node(7, "easyeffects_sink", "Audio/Sink"),
   node(8, "sink-sunshine-stereo", "Audio/Sink"),
   node(16, "spotifast.soloist.processing", "Audio/Sink"),
   node(9, "alsa_input.usb-Fuxi-H3-00.mono-fallback", "Audio/Source"),
   node(10, "bluez_input.E6:81:6E:2F:B8:0B", "Audio/Source"),
   node(11, "voice.mic", "Audio/Source"),
-  node(12, "easyeffects_source", "Audio/Source/Virtual"),
   node(13, "alsa_input.pci.monitor", "Audio/Source"),
   node(14, "Discord", "Stream/Input/Audio", { ["application.name"] = "Discord" }),
   node(18, "voice-meter", "Stream/Input/Audio", { ["application.name"] = "voice-meter" }),
