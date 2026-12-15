@@ -1,7 +1,7 @@
 id = "raphael/hypr-remote"
 name = "Hypr Remote"
 version = "1.1.0"
-plugin_api = 24
+plugin_api = 60
 author = "raphael"
 license = "MIT"
 icon = "sun"
@@ -15,8 +15,9 @@ entry = "widget.luau"
 [[panel]]
 id = "control"
 entry = "panel.luau"
-width = 340
-height = 200
+width = 360
+height = "content"
+max_height = 480
 placement = "floating"
 open_near_click = true
 keyboard_focus = "on_demand"

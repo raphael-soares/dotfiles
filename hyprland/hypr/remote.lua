@@ -9,6 +9,7 @@ local KEY = "SUPER + grave"
 local DIR = os.getenv("XDG_RUNTIME_DIR") .. "/remote"
 local VIEWING = DIR .. "/viewing"
 local SERVING = DIR .. "/serving"
+local SHOWN = DIR .. "/shown"
 local state = R.new(peer)
 local M = {}
 
@@ -33,6 +34,7 @@ end
 if not stream_running() then
   os.remove(VIEWING)
 end
+os.remove(SHOWN)
 
 local function serving()
   local f = io.open(SERVING, "r")
@@ -42,15 +44,15 @@ local function serving()
   return f ~= nil
 end
 
-local function mark_viewing(on)
+local function mark(path, on)
   if on then
     os.execute("mkdir -p '" .. DIR .. "'")
-    local f = io.open(VIEWING, "w")
+    local f = io.open(path, "w")
     if f then
       f:close()
     end
   else
-    os.remove(VIEWING)
+    os.remove(path)
   end
 end
 
@@ -96,7 +98,7 @@ local function run(actions)
         hl.dispatch(hl.dsp.window.move({ workspace = ws, window = "address:" .. a.address, follow = false }))
       end
     elseif a.kind == "viewing" then
-      mark_viewing(a.on)
+      mark(VIEWING, a.on)
     end
   end
 end
@@ -137,6 +139,7 @@ hl.window_rule({
 
 hl.on("workspace.special_active", function(ws)
   run(R.special_active(state, ws and ws.name))
+  mark(SHOWN, state.shown)
 end)
 -- A fullscreen window rule leaves Moonlight windowed on special:<peer> (measured on
 -- 0.56); the same request as a dispatch at open works.

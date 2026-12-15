@@ -3,9 +3,7 @@
     "title": "Displays",
     "extend": "Extend",
     "external": "External only",
-    "internal": "Internal only",
-    "no_external": "No external monitor detected",
-    "lid_closed": "Lid closed: internal screen unavailable"
+    "internal": "Internal only"
   },
   "notify": {
     "title": "Hypr Displays"

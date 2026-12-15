@@ -1,6 +1,7 @@
 --!nonstrict
 -- Cards shared by the Sound panel, the Voice panel and the mixer, so the three draw the same thing.
 local pw = require("./pw.luau")
+local layout = require("./layout.luau")
 local rows = require("./rows.luau")
 local request = require("./request.luau")
 
@@ -20,7 +21,7 @@ function sections.output(audio)
     labels[i] = s.description
   end
   local current = table.find(names, audio.defaultSink)
-  return rows.section({ key = "output", title = "Output",
+  return layout.section({ key = "output", title = "Output",
     trailing = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
       variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",
       onClick = function() request("master-mute") end }) }, {
@@ -44,7 +45,7 @@ end
 function sections.voiceState(mic, level)
   local title, hint = headline(mic)
   local color = mic.open and "error" or "on_surface"
-  return rows.card("state", { ui.row({ gap = 12, align = "center", tooltip = "Switch Push to Talk and Open Mic  Alt F3",
+  return layout.card("state", { ui.row({ gap = 12, align = "center", tooltip = "Switch Push to Talk and Open Mic  Alt F1",
     onClick = function() request("mode") end }, {
     level and ui.row({ gap = 0, align = "center", width = 68 }, {
       ui.ring({ key = "level", progress = level, thickness = 3, width = 48, height = 48,
@@ -80,7 +81,7 @@ function sections.input(audio, current, extra)
   for _, r in ipairs(extra or {}) do
     table.insert(list, r)
   end
-  return rows.section({ key = "input", title = "Input" }, list)
+  return layout.section({ key = "input", title = "Input" }, list)
 end
 
 function sections.listeners(audio)

@@ -1,6 +1,6 @@
 --!nonstrict
 local meter = require("./lib/meter.luau")
-local rows = require("./lib/rows.luau")
+local layout = require("./lib/layout.luau")
 local sections = require("./lib/sections.luau")
 
 local render
@@ -14,8 +14,7 @@ render = function()
     return
   end
   panel.render(ui.column({ gap = 12, padding = 4 }, {
-    ui.row({ key = "head", align = "center" }, {
-      ui.column({ flexGrow = 1 }, { rows.panelTitle("Voice") }), sections.mixerButton() }),
+    layout.header("Voice", sections.mixerButton()),
     sections.voiceState(state, mic.level),
     sections.input(audio, noctalia.state.get("input")),
     sections.listeners(audio),

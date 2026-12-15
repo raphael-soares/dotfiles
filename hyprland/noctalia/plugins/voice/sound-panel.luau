@@ -1,4 +1,5 @@
 --!nonstrict
+local layout = require("./lib/layout.luau")
 local rows = require("./lib/rows.luau")
 local request = require("./lib/request.luau")
 local sections = require("./lib/sections.luau")
@@ -10,10 +11,9 @@ local function render()
     return
   end
   panel.render(ui.column({ gap = 12, padding = 4 }, {
-    ui.row({ key = "head", align = "center" }, {
-      ui.column({ flexGrow = 1 }, { rows.panelTitle("Sound") }), sections.mixerButton() }),
+    layout.header("Sound", sections.mixerButton()),
     sections.output(audio),
-    rows.section({ key = "channels", title = "Channels" }, (function()
+    layout.section({ key = "channels", title = "Channels" }, (function()
       local list = {}
       for _, c in ipairs(audio.channels) do
         table.insert(list, rows.volume({ key = c.name, glyph = rows.channelGlyph(c.name), tooltip = c.label,

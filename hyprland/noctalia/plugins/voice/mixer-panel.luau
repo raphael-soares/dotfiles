@@ -1,6 +1,7 @@
 --!nonstrict
 local pw = require("./lib/pw.luau")
 local spectrum = require("./lib/spectrum.luau")
+local layout = require("./lib/layout.luau")
 local rows = require("./lib/rows.luau")
 local request = require("./lib/request.luau")
 local sections = require("./lib/sections.luau")
@@ -26,7 +27,7 @@ local function monitorCard(open)
     table.insert(list, ui.box({ key = tostring(i), width = 12, height = math.max(3, math.floor(v * 110)), radius = 3,
       fill = open and "error" or "primary" }))
   end
-  return rows.card("monitor", {
+  return layout.card("monitor", {
     ui.row({ gap = 4, align = "end", justify = "center", height = 110 }, list),
   })
 end
@@ -90,7 +91,7 @@ local function channelsSection(audio)
         onChange = function(i) request("channel", c.name, targets[tonumber(i) + 1]) end }),
     }))
   end
-  return rows.section({ key = "channels", title = "Channels" }, list)
+  return layout.section({ key = "channels", title = "Channels" }, list)
 end
 
 -- Apps get no volume of their own: the channel is the only volume, so there are never two layers to fight.
@@ -105,7 +106,7 @@ local function appsSection(audio)
   local list = {}
   for _, app in ipairs(apps) do
     local selected = table.find(names, app.channel)
-    table.insert(list, rows.item({ key = "app:" .. app.key }, {
+    table.insert(list, layout.item({ key = "app:" .. app.key }, {
       appIcon(app),
       ui.label({ text = app.label, flexGrow = 1, maxLines = 1 }),
       ui.select({ options = labels, selectedIndex = selected and selected - 1 or nil, placeholder = "Not in a channel",
@@ -115,11 +116,11 @@ local function appsSection(audio)
   if #list == 0 then
     table.insert(list, ui.label({ text = "No app is playing sound", color = "on_surface_variant", fontSize = 12 }))
   end
-  return rows.section({ key = "apps", title = "Playing Now" }, { ui.scroll({ gap = 6, flexGrow = 1 }, list) })
+  return layout.section({ key = "apps", title = "Playing Now" }, { ui.scroll({ gap = 6, flexGrow = 1 }, list) })
 end
 
 local function switchRow(key, label, checked, event)
-  return rows.item({ key = key }, {
+  return layout.item({ key = key }, {
     ui.label({ text = label, flexGrow = 1 }),
     ui.toggle({ checked = checked, onChange = function(v) request(event, v == "true" and "on" or "off") end }),
   })
@@ -161,7 +162,7 @@ render = function()
       title = p.label
     end
   end
-  local content = { rows.panelTitle(title) }
+  local content = { layout.title(title) }
   for _, s in ipairs(pageBody(audio)) do
     table.insert(content, s)
   end

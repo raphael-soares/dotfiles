@@ -1,21 +1,25 @@
 --!nonstrict
 local request = require("./lib/request.luau")
 
-local glyphs = { headphones = "headphones", speakers = "speakerphone", bluetooth = "bluetooth", monitor = "device-desktop" }
+local function glyphFor(volume, muted)
+  if muted or volume <= 0 then
+    return "volume-off"
+  elseif volume < 0.34 then
+    return "volume-3"
+  elseif volume < 0.67 then
+    return "volume-2"
+  end
+  return "volume"
+end
 
 local function render(audio)
   if type(audio) ~= "table" then
     return
   end
-  local kind = "speakers"
-  for _, s in ipairs(audio.sinks or {}) do
-    if s.name == audio.defaultSink then
-      kind = s.kind
-    end
-  end
   local muted = audio.master and audio.master.muted
-  barWidget.setGlyph(muted and "volume-off" or glyphs[kind] or "volume")
-  barWidget.setTooltip(string.format("%d%%", math.floor((audio.master and audio.master.volume or 0) * 100 + 0.5)))
+  local volume = audio.master and audio.master.volume or 0
+  barWidget.setGlyph(glyphFor(volume, muted))
+  barWidget.setTooltip(string.format("%d%%", math.floor(volume * 100 + 0.5)))
   local tone = muted and "on_surface_variant" or "on_surface"
   barWidget.setGlyphColor(tone, "script")
 end

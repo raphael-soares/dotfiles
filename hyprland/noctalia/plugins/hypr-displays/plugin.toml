@@ -1,7 +1,7 @@
 id = "raphael/hypr-displays"
 name = "Hypr Displays"
 version = "2.0.0"
-plugin_api = 24
+plugin_api = 60
 author = "raphael"
 license = "MIT"
 icon = "device-desktop"
@@ -12,8 +12,9 @@ dependencies = ["hyprctl"]
 [[panel]]
 id = "modes"
 entry = "panel.luau"
-width = 420
-height = 260
+width = 380
+height = "content"
+max_height = 480
 placement = "floating"
 position = "center"
 open_near_click = false

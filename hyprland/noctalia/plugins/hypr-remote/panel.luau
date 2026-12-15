@@ -1,4 +1,5 @@
 --!nonstrict
+local layout = require("./lib/layout.luau")
 
 local tr = noctalia.tr
 local DIR = noctalia.getenv("XDG_RUNTIME_DIR") .. "/remote/"
@@ -31,43 +32,34 @@ local function run(action: string)
 	end, 20000)
 end
 
-function onShowClicked()
-	run("show")
-end
-
-function onSwapClicked()
-	run("swap")
-end
-
-function onStopClicked()
-	run("stop")
-end
-
-function onCloseClicked()
-	panel.close()
-end
-
 local shown = ""
+
+local function state(): string
+	return side() .. (noctalia.fileExists(DIR .. "shown") and "+" or "")
+end
 
 local function render()
 	local s = side()
-	shown = s
-	local buttons = {}
-	if s == "viewing" then
-		table.insert(buttons, ui.button({ text = text("panel.show"), glyph = "eye", contentAlign = "start", controlSize = "lg", onClick = "onShowClicked" }))
-		table.insert(buttons, ui.button({ text = text("panel.swap_to_serving"), glyph = "arrows-exchange", contentAlign = "start", controlSize = "lg", onClick = "onSwapClicked" }))
-		table.insert(buttons, ui.button({ text = text("panel.stop_viewing"), glyph = "plug-connected-x", contentAlign = "start", controlSize = "lg", variant = "destructive", onClick = "onStopClicked" }))
-	elseif s == "serving" then
-		table.insert(buttons, ui.button({ text = text("panel.swap_to_viewing"), glyph = "arrows-exchange", contentAlign = "start", controlSize = "lg", onClick = "onSwapClicked" }))
-		table.insert(buttons, ui.button({ text = text("panel.stop_serving"), glyph = "plug-connected-x", contentAlign = "start", controlSize = "lg", variant = "destructive", onClick = "onStopClicked" }))
+	shown = state()
+	local body = {}
+	if s ~= "idle" then
+		local buttons = {}
+		if s == "viewing" then
+			local visible = noctalia.fileExists(DIR .. "shown")
+			table.insert(buttons, ui.button({ text = tr(visible and "panel.hide" or "panel.show"),
+				glyph = visible and "eye-off" or "eye", flexGrow = 1, onClick = function() run("show") end }))
+		end
+		table.insert(buttons, ui.button({ text = tr("panel.swap"), glyph = "arrows-exchange", flexGrow = 1,
+			onClick = function() run("swap") end }))
+		body = { layout.section({ key = "stream", title = text(s == "serving" and "panel.watching" or "panel.showing"),
+			trailing = ui.button({ glyph = "plug-connected-x", controlSize = "sm", variant = "ghost", tooltip = tr("panel.stop"),
+				onClick = function() run("stop") end }) }, { ui.row({ gap = 8 }, buttons) }) }
 	end
-	panel.render(ui.column({ gap = 8, flexGrow = 1 }, {
-		ui.row({ align = "center", gap = 8 }, {
-			ui.label({ text = text("panel." .. s), fontSize = 14, fontWeight = "bold", color = "primary", flexGrow = 1 }),
-			ui.button({ glyph = "close", onClick = "onCloseClicked" }),
-		}),
-		ui.column({ gap = 8 }, buttons),
-	}))
+	local children = { layout.header(tr("panel.title")) }
+	for _, c in ipairs(body) do
+		table.insert(children, c)
+	end
+	panel.render(ui.column({ gap = 12, padding = 4 }, children))
 end
 
 function onOpen(_context)
@@ -76,7 +68,7 @@ function onOpen(_context)
 end
 
 function update()
-	if side() ~= shown then
+	if state() ~= shown then
 		render()
 	end
 end

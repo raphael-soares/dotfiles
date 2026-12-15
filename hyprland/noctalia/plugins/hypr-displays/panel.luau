@@ -1,3 +1,6 @@
+--!nonstrict
+local layout = require("./lib/layout.luau")
+
 local tr = noctalia.tr
 
 local MODES = { "extend", "external", "internal" }
@@ -131,49 +134,25 @@ function onInternalClicked()
   requestIndex(3)
 end
 
-function onCloseClicked()
-  panel.close()
-end
-
 render = function()
-  local subtitleText
-  if st.external ~= "" then
-    subtitleText = st.internal .. "  •  " .. st.external
-  else
-    subtitleText = tr("panel.no_external")
-  end
-
-  -- A single strong highlight: the cursor. The active mode is only outlined,
-  -- with a check, so it does not look like a second selected option.
+  -- A single strong highlight: the cursor. The active mode is outlined.
   local buttons = {}
   for i, m in ipairs(MODES) do
-    local isCursor = cursor == i
-    local isActive = st.mode == m
     buttons[i] = ui.button({
-      text = i .. ". " .. tr("panel." .. m) .. (isActive and "  ✓" or ""),
+      text = i .. ". " .. tr("panel." .. m),
       glyph = GLYPHS[i],
       contentAlign = "start",
       controlSize = "lg",
-      selected = isCursor,
-      variant = isCursor and "primary" or (isActive and "outline" or "default"),
+      variant = cursor == i and "primary" or (st.mode == m and "outline" or "ghost"),
       enabled = modeEnabled(m),
       onClick = CLICKS[i],
     })
   end
 
-  local children = {
-    ui.row({ align = "center", gap = 8 }, {
-      ui.label({ text = tr("panel.title"), fontSize = 16, fontWeight = "bold", color = "primary", flexGrow = 1 }),
-      ui.button({ glyph = "close", onClick = "onCloseClicked" }),
-    }),
-    ui.label({ text = subtitleText, fontSize = 12, color = "on_surface_variant" }),
-    ui.column({ gap = 8 }, buttons),
-  }
-  if st.lidClosed then
-    table.insert(children, ui.label({ text = tr("panel.lid_closed"), fontSize = 11, color = "on_surface_variant" }))
-  end
-
-  panel.render(ui.column({ gap = 8, flexGrow = 1 }, children))
+  panel.render(ui.column({ gap = 12, padding = 4 }, {
+    layout.header(tr("panel.title")),
+    layout.card("modes", buttons),
+  }))
 end
 
 function onOpen(_context)
