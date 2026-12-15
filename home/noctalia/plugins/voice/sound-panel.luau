@@ -6,17 +6,12 @@ local request = require("./lib/request.luau")
 local view = "quick"
 local render
 
-local function percent(v)
-  return string.format("%d%%", math.floor(v * 100 + 0.5))
-end
-
-local function percentLabel(v)
-  return ui.row({ width = 48, justify = "end" }, { ui.label({ text = percent(v), fontWeight = "bold" }) })
-end
-
-local function slider(volume, onChange)
-  return ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(volume, 1), flexGrow = 1, onChange = onChange })
-end
+local channelGlyphs = {
+  ["voice.game"] = "device-gamepad-2",
+  ["voice.chat"] = "messages",
+  ["voice.media"] = "music",
+  ["voice.system"] = "device-desktop",
+}
 
 local function go(next)
   view = next
@@ -24,30 +19,24 @@ local function go(next)
 end
 
 local function channelItem(c)
-  return ui.column({ key = c.name, gap = 2 }, {
-    ui.row({ gap = 4, align = "center" }, {
-      ui.label({ text = c.label, flexGrow = 1 }),
-      percentLabel(c.volume),
-    }),
-    slider(c.volume, function(v) request("channel-volume", c.name, v) end),
-  })
+  return rows.volume({ key = c.name, glyph = channelGlyphs[c.name] or "volume", tooltip = c.label, value = c.volume,
+    onChange = function(v) request("channel-volume", c.name, v) end })
 end
 
 local function quick(audio)
   local master = audio.master
-  local outputRows = {
-    ui.row({ key = "master", gap = 8, align = "center" }, {
-      slider(master.volume, function(v) request("master-volume", percent(tonumber(v))) end),
-      percentLabel(master.volume),
-    }),
-  }
+  local sinks = pw.sinkChoices(audio)
   local sinkNames, sinkLabels = {}, {}
-  for i, s in ipairs(pw.sinkChoices(audio)) do
+  for i, s in ipairs(sinks) do
     sinkNames[i] = s.name
     sinkLabels[i] = s.description
   end
   local current = table.find(sinkNames, audio.defaultSink)
-  table.insert(outputRows, rows.picker({ key = "device", glyph = rows.deviceGlyph(current and pw.sinkChoices(audio)[current].kind), options = sinkLabels, selectedIndex = current and current - 1 or nil,
+  local outputRows = {
+    rows.volume({ key = "master", glyph = rows.deviceGlyph(current and sinks[current].kind), tooltip = "Output volume",
+      value = master.volume, onChange = function(v) request("master-volume", rows.percent(v)) end }),
+  }
+  table.insert(outputRows, rows.picker({ key = "device", options = sinkLabels, selectedIndex = current and current - 1 or nil,
     placeholder = "No output", onChange = function(i) request("output", sinkNames[tonumber(i) + 1]) end }))
   local muteButton = ui.button({ glyph = master.muted and "volume-off" or "volume", controlSize = "sm",
     variant = master.muted and "destructive" or "ghost", tooltip = master.muted and "Unmute" or "Mute",

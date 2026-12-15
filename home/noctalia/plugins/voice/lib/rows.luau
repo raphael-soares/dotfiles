@@ -51,7 +51,10 @@ function rows.item(opts, children)
 end
 
 function rows.picker(opts)
-  local children = { ui.glyph({ name = opts.glyph, size = 16, color = "on_surface_variant" }) }
+  local children = {}
+  if opts.glyph then
+    table.insert(children, ui.glyph({ name = opts.glyph, size = 16, color = "on_surface_variant" }))
+  end
   if opts.label then
     table.insert(children, ui.label({ text = opts.label, flexGrow = 1, maxLines = 1 }))
   end
@@ -59,6 +62,20 @@ function rows.picker(opts)
     placeholder = opts.placeholder, controlSize = "sm", width = opts.width, flexGrow = opts.width and 0 or 1,
     onChange = opts.onChange }))
   return rows.item(opts, children)
+end
+
+function rows.percent(v)
+  return string.format("%d%%", math.floor(v * 100 + 0.5))
+end
+
+-- Audio volume pattern: what the slider controls is an icon on its left, never a title.
+function rows.volume(opts)
+  return ui.row({ key = opts.key, gap = 10, align = "center" }, {
+    ui.glyph({ name = opts.glyph, size = 18, color = "on_surface_variant", tooltip = opts.tooltip }),
+    ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(opts.value, 1), flexGrow = 1,
+      onChange = function(v) opts.onChange(tonumber(v)) end }),
+    ui.row({ width = 44, justify = "end" }, { ui.label({ text = rows.percent(opts.value), fontWeight = "bold" }) }),
+  })
 end
 
 return rows

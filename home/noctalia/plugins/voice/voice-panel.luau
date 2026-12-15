@@ -58,14 +58,10 @@ local function render()
   local selected = table.find(names, current)
   local inputRows = {}
   if source then
-    table.insert(inputRows, ui.row({ key = "gain", gap = 8, align = "center" }, {
-      ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(source.volume, 1), flexGrow = 1,
-        onChange = function(v) request("input-volume", source.name, string.format("%d%%", math.floor(tonumber(v) * 100 + 0.5))) end }),
-      ui.row({ width = 48, justify = "end" }, { ui.label({ text = string.format("%d%%", math.floor(source.volume * 100 + 0.5)),
-        fontWeight = "bold" }) }),
-    }))
+    table.insert(inputRows, rows.volume({ key = "gain", glyph = "microphone", tooltip = "Input volume",
+      value = source.volume, onChange = function(v) request("input-volume", source.name, rows.percent(v)) end }))
   end
-  table.insert(inputRows, rows.picker({ key = "device", glyph = "microphone", options = labels, selectedIndex = selected and selected - 1 or nil,
+  table.insert(inputRows, rows.picker({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
   local list = rows.page(rows.panelTitle("Voice"), {
     stateCard(mic),
