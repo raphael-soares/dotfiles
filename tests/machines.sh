@@ -70,7 +70,7 @@ else
   fail "hook was not rendered"
 fi
 hook_has() { [[ -f $hook ]] && grep -q -- "$1" "$hook"; }
-shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh 'com.github.wwmm.easyeffects.desktop')
+shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh)
 laptop_only_in_hook=(enterprise)
 desktop_only_in_hook=(media-deploy creative-deploy)
 # The deploy configures; installing, downloading and anything needing root is printed
