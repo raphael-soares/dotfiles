@@ -92,7 +92,7 @@ function pw.snapshot(dump)
       elseif class:find("^Audio/Source") then
         table.insert(audio.sources, n)
       elseif class == "Stream/Output/Audio" and not ours(name) then
-        table.insert(streams, { id = o.id, name = name, p = p })
+        table.insert(streams, { id = o.id, name = name, p = p, volume = volume })
       elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr")
         and p["application.name"] ~= "voice-meter" then
         table.insert(audio.listeners, pw.displayName(p["application.name"] or name))
@@ -111,7 +111,7 @@ function pw.snapshot(dump)
       local key = st.p["application.name"] or st.p["application.id"] or st.name
       if not seenApp[key] then
         seenApp[key] = { key = key, label = pw.displayName(key),
-          icon = st.p["application.icon-name"] or st.p["application.process.binary"], ids = {} }
+          icon = st.p["application.icon-name"] or st.p["application.process.binary"], ids = {}, volume = st.volume }
         table.insert(audio.apps, seenApp[key])
       end
       table.insert(seenApp[key].ids, st.id)

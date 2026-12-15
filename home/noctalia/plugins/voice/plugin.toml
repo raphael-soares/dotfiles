@@ -45,6 +45,20 @@ max_height = 640
 placement = "floating"
 open_near_click = true
 
+# Per-app volume and routing live here, opened from the control center, so the bar panels stay short.
+[[shortcut]]
+id = "mixer"
+entry = "mixer-shortcut.luau"
+
+[[panel]]
+id = "mixer-panel"
+entry = "mixer-panel.luau"
+width = 480
+height = "content"
+max_height = 800
+placement = "floating"
+position = "center"
+
 # Shown above fullscreen games while the mic is open.
 [[layer]]
 id = "mic-indicator"

@@ -140,6 +140,15 @@ local function handle(event, a1, a2)
         end
       end
     end
+  elseif event == "app-volume" and a1 and a2 and audio then
+    -- wpctl takes PipeWire node ids and the same cubic scale the panel shows.
+    for _, app in ipairs(audio.apps) do
+      if app.key == a1 then
+        for _, id in ipairs(app.ids) do
+          run({ "wpctl", "set-volume", tostring(id), a2 })
+        end
+      end
+    end
   elseif event == "master-volume" and a1 then
     run({ "pactl", "set-sink-volume", "@DEFAULT_SINK@", a1 })
   elseif event == "input-volume" and a1 and a2 then

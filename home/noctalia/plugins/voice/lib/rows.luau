@@ -9,6 +9,17 @@ local glyphs = {
   mic = "microphone",
 }
 
+local channelGlyphs = {
+  ["voice.game"] = "device-gamepad-2",
+  ["voice.chat"] = "messages",
+  ["voice.media"] = "music",
+  ["voice.system"] = "device-desktop",
+}
+
+function rows.channelGlyph(name)
+  return channelGlyphs[name] or "volume"
+end
+
 function rows.deviceGlyph(kind)
   return glyphs[kind] or "device-speaker"
 end
@@ -20,7 +31,6 @@ end
 function rows.section(opts, children)
   local head = { ui.column({ gap = 0, flexGrow = 1 }, {
     ui.label({ text = opts.title, fontWeight = "bold" }),
-    opts.subtitle and ui.label({ text = opts.subtitle, fontSize = 12, color = "on_surface_variant", maxLines = 1 }) or nil,
   }) }
   if opts.trailing then
     table.insert(head, opts.trailing)
@@ -71,7 +81,7 @@ end
 -- Audio volume pattern: what the slider controls is an icon on its left, never a title.
 function rows.volume(opts)
   return ui.row({ key = opts.key, gap = 10, align = "center" }, {
-    ui.glyph({ name = opts.glyph, size = 18, color = "on_surface_variant", tooltip = opts.tooltip }),
+    opts.icon or ui.glyph({ name = opts.glyph, size = 18, color = "on_surface_variant", tooltip = opts.tooltip }),
     ui.slider({ min = 0, max = 1, step = 0.01, value = math.min(opts.value, 1), flexGrow = 1,
       onChange = function(v) opts.onChange(tonumber(v)) end }),
     ui.row({ width = 44, justify = "end" }, { ui.label({ text = rows.percent(opts.value), fontWeight = "bold" }) }),
