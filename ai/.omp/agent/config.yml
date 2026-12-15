@@ -69,8 +69,12 @@ terminal:
   showProgress: false
 display:
   shimmer: classic
-  showTokenUsage: false
   toolActivity: detailed
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
 symbolPreset: nerd
 tui:
   tight: false
