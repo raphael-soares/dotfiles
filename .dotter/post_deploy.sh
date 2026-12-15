@@ -140,15 +140,12 @@ fi
 "$REPO/media/bin/media-deploy" "$REPO" || echo "==> media-deploy failed, see above" >&2
 {{/if}}
 
-{{#if dotter.packages.creative}}
-"$REPO/creative/bin/creative-deploy" "$REPO" || echo "==> creative-deploy failed, see above" >&2
-{{/if}}
 
 {{#if dotter.packages.work}}
 # Enterprise omp profile: its own auth (agent.db), the rest shared with the default one.
 profile=$HOME/.omp/profiles/enterprise/agent
 mkdir -p "$profile"
-for item in AGENTS.md RULES.md config.yml keybindings.yml lsp.json mcp.json skills prompts rules extensions themes agents; do
+for item in AGENTS.md RULES.md config.yml keybindings.yml lsp.json mcp.json skills prompts rules extensions themes; do
   ln -sfn "$REPO/ai/.omp/agent/$item" "$profile/$item"
 done
 {{/if}}

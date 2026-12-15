@@ -31,7 +31,7 @@ for f in .bashrc .bash_profile .profile .config/environment.d/99-session.conf .c
   .config/fastfetch/config.jsonc \
   .claude/CLAUDE.md .claude/settings.json .claude/skills .claude/hooks/rtk-rewrite.sh \
   .omp/agent/AGENTS.md .omp/agent/config.yml .omp/agent/skills .omp/agent/extensions \
-  .omp/agent/rules .omp/agent/prompts .omp/agent/themes .omp/agent/agents .local/bin/fila \
+  .omp/agent/rules .omp/agent/prompts .omp/agent/themes .local/bin/fila \
   .config/fontconfig/conf.d/50-fonts.conf .local/share/applications/zapfast.desktop \
   .local/share/icons/hicolor/scalable/apps/whatsapp.svg \
   .config/wireplumber/wireplumber.conf.d/53-bluetooth-a2dp-only.conf \
@@ -60,7 +60,6 @@ laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
   .config/shell/rc.d/work.sh)
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
   .config/autostart/org.qbittorrent.qBittorrent.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
-  .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml
   .config/OpenRGB/OFF.orp)
 
 hook=$T/cache/.dotter/post_deploy.sh
@@ -72,7 +71,7 @@ fi
 hook_has() { [[ -f $hook ]] && grep -q -- "$1" "$hook"; }
 shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh 'com.github.wwmm.easyeffects.desktop')
 laptop_only_in_hook=(enterprise)
-desktop_only_in_hook=(media-deploy creative-deploy)
+desktop_only_in_hook=(media-deploy)
 # The deploy configures; installing, downloading and anything needing root is printed
 # by missing.sh for the owner to run.
 gone_from_hook=(plasmalogin kwriteconfig6 kwinrc roundcorners home/greetd/config.toml laptop/greetd/config.toml

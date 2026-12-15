@@ -1,9 +1,0 @@
-providers:
-  audiocpp:
-    baseUrl: http://127.0.0.1:8880/v1
-    auth: none
-    models:
-      - id: omnivoice
-        name: OmniVoice
-        api: openai-speech
-        kind: tts
