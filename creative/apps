@@ -3,7 +3,7 @@ vectorcraft  | 7979 | -     | mcp --headless                                    
 lightcraft   | 7980 | -     | mcp --compact                                                      | mcp --compact --connect 127.0.0.1:{port}
 photocraft   | 7981 | token | mcp --automation-read-root ~/Creative --automation-write-root ~/Creative | mcp --bridge 127.0.0.1:{port}
 # wordcraft has no window: 0.18.1 keys the window per Flatpak instance, and upstream refuses --connect (wordcraft#7124)
-wordcraft    | -    | -     | mcp                                                                | -
+wordcraft    | -    | -     | mcp --automation-read-root ~/Creative --automation-write-root ~/Creative | -
 gridcraft    | 7983 | token | mcp                                                                | mcp --connect {port}
 filmcraft    | 7984 | token | mcp                                                                | mcp --bridge 127.0.0.1:{port}
 effectcraft  | 7985 | -     | mcp                                                                | mcp --bridge {port}
