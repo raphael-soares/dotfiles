@@ -129,6 +129,7 @@ M.toggle = toggle
 hl.bind(KEY, toggle, { dont_inhibit = true })
 hl.define_submap("remote", function()
   hl.bind(KEY, toggle, { dont_inhibit = true })
+  require("volume_keys")({ dont_inhibit = true })
 end)
 
 hl.window_rule({
