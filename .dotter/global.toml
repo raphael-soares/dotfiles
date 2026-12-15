@@ -91,6 +91,7 @@ default_target_type = "symbolic"
 "home/noctalia/machine.toml" = "~/.config/noctalia/machine.toml"
 "home/noctalia/fedora-symbolic.svg" = "~/.config/noctalia/icons/fedora-symbolic.svg"
 "home/syncfast/config.toml" = "~/.config/syncfast/config.toml"
+"home/gpu-screen-recorder/config_ui" = "~/.var/app/com.dec05eba.gpu_screen_recorder/config/gpu-screen-recorder/config_ui"
 "home/openrgb/OFF.orp" = "~/.config/OpenRGB/OFF.orp"
 
 [media.files]
