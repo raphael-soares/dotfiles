@@ -53,7 +53,8 @@ html.theme-tfl-default {
   scrollbar-color: var(--nc-outline) transparent;
 }
 
-html .fui-FluentProvider.fui-FluentProvider {
+/* The in-app toaster nests its own brand-coloured provider; a partial override left the Join button dark on dark. */
+html .fui-FluentProvider.fui-FluentProvider:not([data-tid="in-app-toaster-container"] *) {
   --backgroundCanvas: var(--nc-bg2);
   --colorNeutralBackground1: var(--nc-bg1);
   --colorNeutralBackground1Hover: color-mix(in srgb, var(--nc-bg1), var(--nc-fg) 8%);
