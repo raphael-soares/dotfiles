@@ -135,7 +135,6 @@ function onInternalClicked()
 end
 
 render = function()
-  -- The cursor is the selected row; the active mode carries the check.
   local buttons = {}
   for i, m in ipairs(MODES) do
     buttons[i] = ui.button({
@@ -146,10 +145,6 @@ render = function()
       selected = cursor == i,
       enabled = modeEnabled(m),
       onClick = CLICKS[i],
-    })
-    buttons[i] = ui.row({ key = m, align = "center", gap = 8 }, {
-      ui.column({ flexGrow = 1 }, { buttons[i] }),
-      st.mode == m and ui.glyph({ name = "check", size = 18, color = "primary" }) or ui.box({ width = 18, height = 18 }),
     })
   end
 
