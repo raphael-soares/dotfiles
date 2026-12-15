@@ -45,7 +45,8 @@ works in every app at once.
 
 The EasyEffects input preset `Microphone` lives in `hyprland/easyeffects/`. Deploy
 copies it to a machine that has none and turns on `processAllInputs`, so the mic is
-cleaned even when no app records it; after that the plugin owns the copy.
+cleaned even when no app records it; after that the plugin owns the copy. Easy Effects
+runs as the user unit `easyeffects.service`, which brings it back when PipeWire restarts.
 
 ## Adding a channel
 

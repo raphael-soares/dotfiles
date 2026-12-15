@@ -125,7 +125,8 @@ if have xdg-mime; then
 fi
 # Easy Effects cleans the mic for the voice plugin (docs/voice.md). The preset is copied
 # only when missing: the plugin rewrites it when Noise Removal is switched. Easy Effects
-# rewrites its settings on exit, so it is stopped around the edit and started again.
+# rewrites its settings on exit, so it is stopped around the edit; under Hyprland it then
+# runs as easyeffects.service, which also brings it back after a PipeWire restart.
 ee=$HOME/.var/app/com.github.wwmm.easyeffects
 ee_preset=$ee/data/easyeffects/input/Microphone.json
 if [[ ! -e $ee_preset ]]; then
@@ -133,8 +134,11 @@ if [[ ! -e $ee_preset ]]; then
 fi
 ee_rc=$ee/config/easyeffects/db/easyeffectsrc
 if ! grep -qx 'processAllInputs=true' "$ee_rc" 2>/dev/null || ! grep -qx 'lastLoadedInputPreset=Microphone' "$ee_rc"; then
-  ee_running=$(pgrep -x easyeffects || true)
-  [[ -n $ee_running ]] && { flatpak kill com.github.wwmm.easyeffects; sleep 1; }
+  if pgrep -x easyeffects >/dev/null; then
+    systemctl --user stop easyeffects.service 2>/dev/null || true
+    flatpak kill com.github.wwmm.easyeffects 2>/dev/null || true
+    sleep 1
+  fi
   mkdir -p "${ee_rc%/*}"
   for entry in EffectsPipelines/processAllInputs=true Presets/lastLoadedInputPreset=Microphone; do
     group=${entry%%/*} setting=${entry#*/}
@@ -145,9 +149,11 @@ if ! grep -qx 'processAllInputs=true' "$ee_rc" 2>/dev/null || ! grep -qx 'lastLo
       sed -i "/^\[$group\]$/a $setting" "$ee_rc"
     fi
   done
-  if [[ -n $ee_running && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-    try hyprctl dispatch 'hl.dsp.exec_cmd("flatpak run com.github.wwmm.easyeffects --service-mode --hide-window")' >/dev/null
-  fi
+fi
+try systemctl --user daemon-reload
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && ! systemctl --user -q is-active easyeffects.service; then
+  pgrep -x easyeffects >/dev/null && { flatpak kill com.github.wwmm.easyeffects; sleep 1; }
+  try systemctl --user start easyeffects.service
 fi
 # Swapping the ~/.config/hypr link while Hyprland is running drops it into emergency mode.
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then

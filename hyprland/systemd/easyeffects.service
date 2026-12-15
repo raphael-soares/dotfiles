@@ -1,0 +1,11 @@
+[Unit]
+Description=Easy Effects, which cleans the mic for the voice plugin
+After=pipewire.service wireplumber.service
+# Easy Effects exits when PipeWire goes away; started by autostart.lua, not at login,
+# because it needs the Hyprland environment.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/flatpak run com.github.wwmm.easyeffects --service-mode --hide-window
+Restart=on-failure
+RestartSec=2
