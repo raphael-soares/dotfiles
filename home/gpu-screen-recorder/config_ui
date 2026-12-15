@@ -81,7 +81,7 @@
       "webcam_x": 0,
       "webcam_y": 0
     },
-    "save_directory": "/home/raphael/Videos/Recordings",
+    "save_directory": "/home/raphael/Videos/Clips",
     "save_video_in_game_folder": false,
     "start_stop_hotkey": {
       "key": 94,
