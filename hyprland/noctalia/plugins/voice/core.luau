@@ -104,6 +104,18 @@ local input = noctalia.readFile(inputFile)
 input = input and input:match("^%s*(.-)%s*$") or nil
 local inputApplied = nil
 
+-- Sunshine records the monitor of whatever sink is the default, so picking the soundbar mid-stream
+-- also sent its audio to the other machine; it is held on its own sink, the "(stream)" output.
+local streamCaptureApplied = nil
+local function applyStreamCapture()
+  local serial = audio.serials[pw.STREAM_SINK]
+  local key = serial and audio.streamCaptureId and audio.streamCaptureId .. ":" .. serial
+  if key and key ~= streamCaptureApplied then
+    streamCaptureApplied = key
+    run({ "pw-metadata", tostring(audio.streamCaptureId), "target.object", tostring(serial), "Spa:Id" })
+  end
+end
+
 -- voice.mic.in follows the picked mic by serial, which changes when the device comes back,
 -- so every snapshot points it again; with no pick it takes the first USB mic, then any mic.
 local function applyInput()
@@ -171,6 +183,8 @@ local function snapshot()
           audio.outIds[p["node.name"]] = o.id
         elseif p["node.name"] == "voice.mic.in" then
           audio.micInId = o.id
+        elseif p["node.name"] == "sunshine" then
+          audio.streamCaptureId = o.id
         end
       end
     end
@@ -181,6 +195,7 @@ local function snapshot()
       end
     end
     applyApps()
+    applyStreamCapture()
     publishAudio()
   end)
 end
