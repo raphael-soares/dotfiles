@@ -56,6 +56,7 @@ default_target_type = "symbolic"
 "hyprland/noctalia/plugins/voice" = { type = "symbolic", target = "~/.config/noctalia-plugins/voice", recurse = false }
 "hyprland/audio/pipewire/60-voice-nodes.conf" = "~/.config/pipewire/pipewire.conf.d/60-voice-nodes.conf"
 "hyprland/audio/wireplumber/60-voice-default-channel.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf"
+"hyprland/audio/wireplumber/60-no-hdmi-audio.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf"
 "hyprland/audio/wireplumber/scripts/voice-default-channel.lua" = "~/.local/share/wireplumber/scripts/voice-default-channel.lua"
 "hyprland/noctalia/base.toml" = "~/.config/noctalia/base.toml"
 "hyprland/noctalia/forest-4.jpg" = "~/Pictures/Wallpaper/forest-4.jpg"

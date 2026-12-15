@@ -5,11 +5,13 @@ local pw = require("./lib/pw.luau")
 local RELEASE_TAIL_MS = 200
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
+local appsFile = stateDir .. "/apps.json"
 
 local mic = State.initial()
 local releaseAt = nil
 local audio = nil
 local channelTargets = {}
+local appTargets = {}
 
 local function run(argv)
   noctalia.runAsync(argv)
@@ -60,6 +62,16 @@ end
 local function saveTargets()
   noctalia.mkdirAll(stateDir)
   noctalia.writeFile(channelsFile, noctalia.json.encode(channelTargets))
+  noctalia.writeFile(appsFile, noctalia.json.encode(appTargets))
+end
+
+-- WirePlumber only stores a move whose target.object is the sink's object.serial; a node name
+-- still links but is forgotten.
+local function moveStream(id, sink)
+  local serial = audio and audio.serials and audio.serials[sink]
+  if serial then
+    run({ "pw-metadata", tostring(id), "target.object", tostring(serial), "Spa:Id" })
+  end
 end
 
 local function applyTarget(channel, sink)
@@ -70,7 +82,20 @@ local function applyTarget(channel, sink)
   if sink == nil or sink == "output" then
     run({ "pw-metadata", "-d", tostring(id), "target.object" })
   else
-    run({ "pw-metadata", tostring(id), "target.object", sink })
+    moveStream(id, sink)
+  end
+end
+
+-- Apps behind a filter (Spotifast) reach the channels through a stream with a fresh name each
+-- run, which WirePlumber cannot key, so the plugin puts every remembered app back itself.
+local function applyApps()
+  for _, app in ipairs(audio.apps) do
+    local want = appTargets[app.key]
+    if want and app.channel and app.channel ~= want then
+      for _, id in ipairs(app.route or app.ids) do
+        moveStream(id, want)
+      end
+    end
   end
 end
 
@@ -99,11 +124,14 @@ local function snapshot()
       return
     end
     audio = pw.snapshot(dump)
-    audio.outIds = {}
+    audio.outIds, audio.serials = {}, {}
     for _, o in ipairs(dump) do
       local p = o.info and o.info.props
-      if o.type == "PipeWire:Interface:Node" and p and (p["node.name"] or ""):find("^voice%..*%.out$") then
-        audio.outIds[p["node.name"]] = o.id
+      if o.type == "PipeWire:Interface:Node" and p and p["node.name"] then
+        audio.serials[p["node.name"]] = p["object.serial"]
+        if p["node.name"]:find("^voice%..*%.out$") then
+          audio.outIds[p["node.name"]] = o.id
+        end
       end
     end
     if not targetsApplied then
@@ -112,6 +140,7 @@ local function snapshot()
         applyTarget(channel, sink)
       end
     end
+    applyApps()
     publishAudio()
   end)
 end
@@ -173,10 +202,12 @@ local function handle(event, a1, a2)
   elseif event == "channel-mute" and a1 then
     run({ "pactl", "set-sink-mute", a1, "toggle" })
   elseif event == "app" and a1 and a2 and audio then
+    appTargets[a1] = a2
+    saveTargets()
     for _, app in ipairs(audio.apps) do
       if app.key == a1 then
         for _, id in ipairs(app.route or app.ids) do
-          run({ "pw-metadata", tostring(id), "target.object", a2 })
+          moveStream(id, a2)
         end
       end
     end
@@ -202,6 +233,8 @@ end
 
 local raw = noctalia.readFile(channelsFile)
 channelTargets = raw and noctalia.json.decode(raw) or {}
+raw = noctalia.readFile(appsFile)
+appTargets = raw and noctalia.json.decode(raw) or {}
 
 noctalia.sound.load("on", "sounds/on.ogg", function() end)
 noctalia.sound.load("off", "sounds/off.ogg", function() end)
@@ -215,7 +248,8 @@ setHear(false)
 publishMic()
 snapshot()
 
-noctalia.runStream("pactl subscribe", function(line)
+-- pactl subscribe ends when PipeWire restarts; the loop brings it back so the panels keep updating.
+noctalia.runStream("while :; do pactl subscribe; sleep 1; done", function(line)
   if line:find("sink") or line:find("source") or line:find("server") then
     dirtyAt = dirtyAt or noctalia.nowMs() + 100
   end

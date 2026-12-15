@@ -55,8 +55,9 @@ id = "mixer-panel"
 entry = "mixer-panel.luau"
 width = 880
 height = 522
+# auto opens it against whichever edge the bar sits on.
 placement = "floating"
-position = "bottom_center"
+position = "auto"
 
 # Shown above fullscreen games while the mic is open.
 [[layer]]

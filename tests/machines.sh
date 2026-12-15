@@ -53,6 +53,7 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .local/bin/remote-serving .local/bin/remote-control .local/bin/monitor-away
   .config/noctalia-plugins/voice .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
   .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
+  .config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf
   .local/share/wireplumber/scripts/voice-default-channel.lua)
 [[ ! -e $H/.config/noctalia-plugins/hypr-shots ]] || fail "the old screenshot plugin is still deployed"
 laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
