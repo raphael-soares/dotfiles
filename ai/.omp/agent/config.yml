@@ -5,8 +5,9 @@ modelRoles:
   tiny: anthropic/claude-haiku-4-5
   commit: anthropic/claude-haiku-5-5
   advisor: anthropic/claude-opus-5-5:medium
-  default: anthropic/claude-opus-5-5
   speech: audiocpp/omnivoice
+  dictation: local/whisper-large-v3-turbo
+  default: anthropic/claude-opus-5-5
 retry:
   modelFallback: false
   fallbackChains:
@@ -40,7 +41,7 @@ composer:
   tokenRate: false
 statusLine:
   preset: custom
-  separator: block
+  separator: powerline
   contextLine: percentage
   sessionAccent: false
   transparent: false
@@ -67,18 +68,21 @@ statusLine:
 terminal:
   showProgress: false
 display:
-  hideToolActivity: false
   shimmer: classic
   showTokenUsage: false
+  toolActivity: detailed
 symbolPreset: nerd
 tui:
   tight: false
   vimMode: true
   vimModeDisplay: text
   renderSvg: true
-  resizeScrollback: append
+  resizeScrollback: rebuild
   completeScrollback: false
   textSizing: false
+  screen: fullscreen
+  codeFrame: true
+  autoGraph: off
 externalThinking: false
 completion:
   notify: "off"
@@ -103,9 +107,12 @@ disabledProviders:
 update:
   auto: true
 title:
-  icons: nf+emoji
-  generator: tiny
+  icons: boring
+  generator: fork
 images:
   blockImages: false
 claudeResets:
   autoRedeem5h: "no"
+stt:
+  enabled: true
+  language: pt
