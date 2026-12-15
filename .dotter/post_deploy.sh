@@ -146,7 +146,7 @@ if ! grep -qx 'processAllInputs=true' "$ee_rc" 2>/dev/null || ! grep -qx 'lastLo
     fi
   done
   if [[ -n $ee_running && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-    try hyprctl dispatch exec "flatpak run com.github.wwmm.easyeffects --service-mode --hide-window" >/dev/null
+    try hyprctl dispatch 'hl.dsp.exec_cmd("flatpak run com.github.wwmm.easyeffects --service-mode --hide-window")' >/dev/null
   fi
 fi
 # Swapping the ~/.config/hypr link while Hyprland is running drops it into emergency mode.
