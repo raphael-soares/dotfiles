@@ -11,7 +11,7 @@ auto_sync = false
 [bar.default]
 position = "bottom"
 center = [ "fedora", "taskbar" ]
-end = [ "tray", "notifications", "bluetooth", "voice", "sound", "remote", "clock" ]
+end = [ "tray", "clipboard", "notifications", "bluetooth", "voice", "sound", "remote", "clock" ]
 
 [widget.clock]
 format = "{:%H:%M}\n{:%a %d/%m}"
