@@ -28,6 +28,24 @@ function pw.kind(n)
   return "speakers"
 end
 
+local vendorPrefixes = { com = true, org = true, io = true, dev = true, net = true, app = true }
+
+function pw.displayName(raw)
+  if raw:find(" ") then
+    return raw
+  end
+  local parts = {}
+  for part in raw:gmatch("[^%.]+") do
+    table.insert(parts, part)
+  end
+  local base = vendorPrefixes[parts[1]] and parts[#parts] or parts[1] or raw
+  local words = {}
+  for word in base:gmatch("[^%-_]+") do
+    table.insert(words, word:sub(1, 1):upper() .. word:sub(2))
+  end
+  return table.concat(words, " ")
+end
+
 local function volumeOf(info)
   local props = info.params and info.params.Props and info.params.Props[1]
   if not props then
@@ -74,7 +92,7 @@ function pw.snapshot(dump)
         local key = p["application.name"] or p["application.id"] or name
         if not seenApp[key] then
           seenApp[key] = true
-          table.insert(audio.apps, { key = key, label = key,
+          table.insert(audio.apps, { key = key, label = pw.displayName(key),
             icon = p["application.icon-name"] or p["application.process.binary"], ids = {} })
         end
         for _, a in ipairs(audio.apps) do
@@ -83,7 +101,7 @@ function pw.snapshot(dump)
           end
         end
       elseif class == "Stream/Input/Audio" and not ours(name) and not name:find("^gsr") then
-        table.insert(audio.listeners, p["application.name"] or name)
+        table.insert(audio.listeners, pw.displayName(p["application.name"] or name))
       end
     end
   end
@@ -109,6 +127,20 @@ function pw.snapshot(dump)
     a.channel = audio.links[a.ids[1]]
   end
   return audio
+end
+
+function pw.groupApps(audio)
+  local groups, byName, other = {}, {}, {}
+  for _, c in ipairs(audio.channels) do
+    local g = { channel = c, apps = {} }
+    table.insert(groups, g)
+    byName[c.name] = g
+  end
+  for _, a in ipairs(audio.apps) do
+    local g = a.channel and byName[a.channel]
+    table.insert(g and g.apps or other, a)
+  end
+  return { groups = groups, other = other }
 end
 
 function pw.sinkChoices(audio)

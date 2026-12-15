@@ -102,3 +102,26 @@ assert(kinds["bluez_output.E6_81_6E_2F_B8_0B.1"] == "bluetooth", "bluetooth kind
 local sources = pw.sourceChoices(audio)
 assert(#sources == 1 and sources[1].name == "alsa_input.usb-Fuxi-H3-00.mono-fallback", "sourceChoices")
 assert(#audio.channels == 4 and audio.channels[1].name == "voice.game", "channels in order")
+
+assert(pw.displayName("spotifast.soloist.da8eb426") == "Spotifast", "hash id")
+assert(pw.displayName("com.discordapp.Discord") == "Discord", "reverse dns")
+assert(pw.displayName("org.mozilla.firefox") == "Firefox", "reverse dns lower")
+assert(pw.displayName("jellyfin-desktop") == "Jellyfin Desktop", "dashed")
+assert(pw.displayName("WEBRTC VoiceEngine") == "WEBRTC VoiceEngine", "already human")
+assert(pw.displayName("Discord") == "Discord", "plain")
+
+local grouped = pw.groupApps({
+  channels = audio.channels,
+  apps = {
+    { key = "a", label = "Overwatch", channel = "voice.game", ids = { 20 } },
+    { key = "b", label = "Zen", channel = "voice.system", ids = { 21 } },
+    { key = "c", label = "Mpv", channel = "alsa_output.usb-Fuxi-H3-00.analog-stereo", ids = { 22 } },
+    { key = "d", label = "Idle", ids = { 23 } },
+  },
+})
+assert(#grouped.groups == 4 and grouped.groups[1].channel.name == "voice.game", "groups keep channel order")
+assert(#grouped.groups[1].apps == 1 and grouped.groups[1].apps[1].key == "a", "game holds overwatch")
+assert(#grouped.groups[2].apps == 0, "chat empty")
+assert(grouped.groups[4].apps[1].key == "b", "system holds zen")
+assert(#grouped.other == 2, "device and unlinked apps go to other")
+assert(audio.listeners[1] == "Discord", "listener names pass through displayName")
