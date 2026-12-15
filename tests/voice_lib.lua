@@ -1,5 +1,5 @@
 local repo = arg[1] or "."
-local State = dofile(repo .. "/home/noctalia/plugins/voice/lib/state.luau")
+local State = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/state.luau")
 
 local function run(...)
   local s = State.initial()
@@ -54,7 +54,7 @@ assert(State.osd(run("mode"), run("mode", "mute")) == "Microphone: Muted", "osd 
 assert(State.osd(run(), run("mute")) == nil, "osd no change")
 assert(State.osd(run("mode", "mute"), run("mode", "mute", "mute")) == "Microphone: LIVE", "osd unmute into live")
 
-local pw = dofile(repo .. "/home/noctalia/plugins/voice/lib/pw.luau")
+local pw = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/pw.luau")
 
 local function node(id, name, class, extra)
   local props = { ["node.name"] = name, ["node.description"] = name, ["media.class"] = class }

@@ -50,16 +50,17 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .config/noctalia/base.toml
   Pictures/Wallpaper/forest-4.jpg .config/ghostty/machine.conf
   .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini .config/hypr-machine
-  .local/bin/remote-serving .local/bin/remote-control .local/bin/monitor-away)
+  .local/bin/remote-serving .local/bin/remote-control .local/bin/monitor-away
+  .config/noctalia-plugins/voice .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
+  .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
+  .local/share/wireplumber/scripts/voice-default-channel.lua)
 [[ ! -e $H/.config/noctalia-plugins/hypr-shots ]] || fail "the old screenshot plugin is still deployed"
 laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
   .config/shell/rc.d/work.sh)
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
   .config/autostart/org.qbittorrent.qBittorrent.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
   .local/bin/craft-mcp .local/bin/creative-deploy .config/audiocpp .omp/agent/models.yml
-  .config/OpenRGB/OFF.orp .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
-  .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
-  .local/share/wireplumber/scripts/voice-default-channel.lua .config/noctalia-plugins/voice)
+  .config/OpenRGB/OFF.orp)
 
 hook=$T/cache/.dotter/post_deploy.sh
 if [[ -f $hook ]]; then
@@ -68,7 +69,7 @@ else
   fail "hook was not rendered"
 fi
 hook_has() { [[ -f $hook ]] && grep -q -- "$1" "$hook"; }
-shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh)
+shared_in_hook=(hyprctl 'xdg-mime default' 'capture = kms' missing.sh processAllInputs)
 laptop_only_in_hook=(enterprise)
 desktop_only_in_hook=(media-deploy creative-deploy)
 # The deploy configures; installing, downloading and anything needing root is printed
