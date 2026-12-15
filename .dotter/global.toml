@@ -103,3 +103,6 @@ default_target_type = "symbolic"
 "media/bin" = "~/.local/bin"
 "media/stremio/stremio-enhanced.desktop" = "~/.local/share/applications/stremio-enhanced.desktop"
 "media/autostart" = "~/.config/autostart"
+
+[creative.files]
+"creative/bin" = "~/.local/bin"

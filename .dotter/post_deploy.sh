@@ -140,6 +140,9 @@ fi
 "$REPO/media/bin/media-deploy" "$REPO" || echo "==> media-deploy failed, see above" >&2
 {{/if}}
 
+{{#if dotter.packages.creative}}
+"$REPO/creative/bin/creative-deploy" "$REPO" || echo "==> creative-deploy failed, see above" >&2
+{{/if}}
 
 {{#if dotter.packages.work}}
 # Enterprise omp profile: its own auth (agent.db), the rest shared with the default one.

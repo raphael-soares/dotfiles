@@ -14,7 +14,7 @@ and the next ones still run:
   override, and merges the Ghostty, Sunshine and Moonlight settings;
 - runs `secrets check`, restarts WirePlumber when its rules change, reloads Hyprland;
 - links the work omp profile (including `mcp.json`) and runs
-  `media-deploy`;
+  `media-deploy` and `creative-deploy`;
 - ends with `.dotter/missing.sh` for the same modules.
 
 `.dotter/missing.sh [module...]` only reads the machine and prints what is
