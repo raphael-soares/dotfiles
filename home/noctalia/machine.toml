@@ -8,18 +8,8 @@ enabled = false
 [shell.greeter_sync]
 auto_sync = false
 
-# Floats at the bottom with the same 6 px gap and 12 px corners as the windows.
 [bar.default]
 position = "bottom"
-thickness = 38
-margin_edge = 6
-margin_ends = 6
-radius = 12
-radius_top_left = 12
-radius_top_right = 12
-radius_bottom_left = 12
-radius_bottom_right = 12
-shadow = true
 center = [ "fedora", "taskbar" ]
 end = [ "tray", "notifications", "bluetooth", "voice", "sound", "clock" ]
 
