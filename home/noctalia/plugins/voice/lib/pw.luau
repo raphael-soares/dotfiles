@@ -79,7 +79,7 @@ function pw.snapshot(dump)
       local name = p["node.name"] or ""
       local class = p["media.class"] or ""
       local volume, muted = volumeOf(o.info)
-      local n = { id = o.id, name = name, description = p["node.description"] or name,
+      local n = { id = o.id, name = name, description = p["node.nick"] or p["node.description"] or name,
         formFactor = p["device.form-factor"], volume = volume, muted = muted, class = class }
       byName[name] = n
       ids[o.id] = n
@@ -146,7 +146,7 @@ end
 function pw.sinkChoices(audio)
   local out = {}
   for _, s in ipairs(audio.sinks) do
-    if not ours(s.name) then
+    if s.name:find("^alsa_") or s.name:find("^bluez_") then
       table.insert(out, s)
     end
   end
@@ -156,7 +156,7 @@ end
 function pw.sourceChoices(audio)
   local out = {}
   for _, s in ipairs(audio.sources) do
-    if not ours(s.name) and not s.name:find("^bluez_") and not s.name:find("%.monitor$") then
+    if s.name:find("^alsa_input%.") and not s.name:find("%.monitor$") then
       table.insert(out, s)
     end
   end

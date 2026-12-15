@@ -72,6 +72,8 @@ local function node(id, name, class, extra)
 end
 
 local dump = {
+  node(17, "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra4", "Audio/Sink",
+    { ["node.nick"] = "LG ULTRAGEAR", ["node.description"] = "Navi 21/23 HDMI/DP Audio Controller Digital Stereo (HDMI 5)" }),
   node(1, "alsa_output.usb-Fuxi-H3-00.analog-stereo", "Audio/Sink", { ["device.form-factor"] = "headset" }),
   node(2, "bluez_output.E6_81_6E_2F_B8_0B.1", "Audio/Sink"),
   node(3, "voice.game", "Audio/Sink"),
@@ -80,6 +82,7 @@ local dump = {
   node(6, "voice.system", "Audio/Sink"),
   node(7, "easyeffects_sink", "Audio/Sink"),
   node(8, "sink-sunshine-stereo", "Audio/Sink"),
+  node(16, "spotifast.soloist.processing", "Audio/Sink"),
   node(9, "alsa_input.usb-Fuxi-H3-00.mono-fallback", "Audio/Source"),
   node(10, "bluez_input.E6:81:6E:2F:B8:0B", "Audio/Source"),
   node(11, "voice.mic", "Audio/Source"),
@@ -91,7 +94,14 @@ local dump = {
 
 local audio = pw.snapshot(dump)
 local sinks = pw.sinkChoices(audio)
-assert(#sinks == 2, "sinkChoices count " .. #sinks)
+assert(#sinks == 3, "sinkChoices count " .. #sinks)
+local hdmi
+for _, s in ipairs(sinks) do
+  if s.name:find("hdmi") then
+    hdmi = s
+  end
+end
+assert(hdmi.description == "LG ULTRAGEAR" and hdmi.kind == "monitor", "hdmi sink shows the monitor name")
 local kinds = {}
 for _, s in ipairs(sinks) do
   kinds[s.name] = s.kind
