@@ -37,9 +37,9 @@ local function headline(mic)
     return "Open Mic", "Everyone can hear you"
   end
   if mic.open then
-    return "Talking", "Release Alt F1 to stop"
+    return "Talking", "Release F1 to stop"
   end
-  return "Push to Talk", "Hold Alt F1 to talk"
+  return "Push to Talk", "Hold F1 to talk"
 end
 
 function sections.voiceState(mic, level)
