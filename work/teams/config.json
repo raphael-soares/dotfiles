@@ -9,7 +9,10 @@
     "stateFile": "/home/raphael/.local/state/teams-presence/idle-state"
   },
   "media": {
-    "showStatusOnDockIcon": true
+    "showStatusOnDockIcon": false
+  },
+  "notifications": {
+    "badgeCountEnabled": false
   },
   "tray": {
     "enabled": true,
