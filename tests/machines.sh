@@ -50,7 +50,7 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .config/noctalia/base.toml
   Pictures/Wallpaper/forest-4.jpg .config/ghostty/machine.conf
   .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini .config/hypr-machine
-  .local/bin/remote-serving .local/bin/remote-control .local/bin/monitor-away
+  .local/bin/remote-serving .local/bin/remote-control .local/bin/monitor-away .local/bin/screenshare-dnd
   .config/noctalia-plugins/voice .config/pipewire/pipewire.conf.d/60-voice-nodes.conf
   .config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf
   .config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf

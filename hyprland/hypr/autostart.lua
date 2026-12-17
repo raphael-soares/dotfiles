@@ -9,6 +9,7 @@ local apps = {
   "udiskie --automount --no-notify --no-tray",
   -- Flameshot's daemon owns the copied image, so it stays pasteable after the shot closes.
   "flameshot",
+  "screenshare-dnd",
 }
 
 hl.on("hyprland.start", function()

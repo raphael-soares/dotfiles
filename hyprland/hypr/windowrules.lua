@@ -96,9 +96,10 @@ hl.layer_rule({
 })
 
 hl.layer_rule({
-  -- Notification and OSD show only for you, never in screen sharing.
+  -- The OSD shows only for you, never in screen sharing. Notifications are kept out by
+  -- bin/screenshare-dnd instead: this rule blacks out the layer's whole box in screenshots too.
   name = "shell-private",
-  match = { namespace = "^noctalia-(notification|osd)" },
+  match = { namespace = "^noctalia-osd" },
   no_screen_share = true,
 })
 
