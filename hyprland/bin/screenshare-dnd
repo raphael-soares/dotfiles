@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# usage: screenshare-dnd
+# Keeps notifications out of screen shares. Hyprland's no_screen_share paints the layer's
+# whole box black in every capture, screenshots included, and Noctalia's notification layer
+# is a full-height column. Instead, Do Not Disturb goes on while a capture lasts past GRACE;
+# a screenshot starts and stops within milliseconds and never gets there.
+# One instance, living as long as the Hyprland that started it.
+set -uo pipefail
+
+GRACE_US=1000000
+
+sock=${XDG_RUNTIME_DIR:?}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:?}/.socket2.sock
+active=0 since=0 decided=0 ours=0
+
+now() { echo "${EPOCHREALTIME/./}"; }
+
+engage() {
+  decided=1
+  # Do Not Disturb the user turned on stays theirs, untouched when the share ends.
+  [[ $(noctalia msg notification-dnd-status 2>/dev/null) == off ]] || return
+  noctalia msg notification-dnd-set on >/dev/null 2>&1 || return
+  ours=1
+  noctalia msg notification-clear-active >/dev/null 2>&1
+}
+
+release() {
+  ((ours)) && noctalia msg notification-dnd-set off >/dev/null 2>&1
+  decided=0 ours=0
+}
+
+exec 9>"$XDG_RUNTIME_DIR/screenshare-dnd.lock"
+flock -n 9 || exit 0
+trap exit TERM INT HUP
+trap release EXIT
+
+while :; do
+  if IFS= read -r -t 0.25 line; then
+    case $line in
+      'screencast>>1,'*) ((active++ == 0)) && since=$(now) ;;
+      'screencast>>0,'*) ((active > 0 && --active == 0)) && release ;;
+    esac
+  elif (($? <= 128)); then
+    break
+  fi
+  ((active && !decided && $(now) - since >= GRACE_US)) && engage
+done < <(socat -u UNIX-CONNECT:"$sock" - 9>&-)
