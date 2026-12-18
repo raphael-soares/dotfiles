@@ -74,16 +74,17 @@ for unit in app-dev.lizardbyte.app.Sunshine.service sunshine.service; do
   systemctl --user disable --now "$unit" 2>/dev/null || true
 done
 # Moonlight's stream settings, the same on both machines: Super and the other system
-# shortcuts always go to the other side, 10 Mbit/s (fedora is on Wi-Fi), the mouse set
-# for a desktop ("mouseacceleration" is Moonlight's key for that option) and full screen
-# (windowmode=1). Under Hyprland remote.lua makes the window fullscreen either way.
+# shortcuts always go to the other side, 80 Mbit/s (at 10 Sunshine encoded 7.3 and
+# desktop text smeared), the mouse set for a desktop ("mouseacceleration" is
+# Moonlight's key for that option) and full screen (windowmode=1). Under Hyprland
+# remote.lua makes the window fullscreen either way.
 moonlight_conf="$HOME/.config/Moonlight Game Streaming Project/Moonlight.conf"
 if pgrep -x moonlight >/dev/null; then
   echo "==> Moonlight is open and rewrites its settings on exit; deploy again after closing it"
 else
   mkdir -p "${moonlight_conf%/*}"
   grep -qx '\[General\]' "$moonlight_conf" 2>/dev/null || printf '[General]\n' >>"$moonlight_conf"
-  for setting in capturesyskeys=2 bitrate=10000 autoadjustbitrate=false mouseacceleration=true windowmode=1; do
+  for setting in capturesyskeys=2 bitrate=80000 autoadjustbitrate=false mouseacceleration=true windowmode=1; do
     if grep -q "^${setting%%=*}=" "$moonlight_conf"; then
       sed -i "s/^${setting%%=*}=.*/$setting/" "$moonlight_conf"
     else
