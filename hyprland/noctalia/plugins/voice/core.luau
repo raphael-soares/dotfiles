@@ -1,5 +1,6 @@
 --!nonstrict
 local pw = require("./lib/pw.luau")
+local mic = require("./lib/mic.luau")
 
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
@@ -73,15 +74,7 @@ end
 -- voice.mic.in follows the picked mic by serial, which changes when the device comes back,
 -- so every snapshot points it again; with no pick it takes the first USB mic, then any mic.
 local function applyInput()
-  local name = input
-  if not name or not audio.serials[name] then
-    name = nil
-    for _, s in ipairs(pw.sourceChoices(audio)) do
-      if not name or (s.name:find("usb") and not name:find("usb")) then
-        name = s.name
-      end
-    end
-  end
+  local name = mic.pickInput(audio.serials, pw.sourceChoices(audio), input)
   local serial = name and audio.serials[name]
   local key = serial and audio.micInId and audio.micInId .. ":" .. serial
   if key and key ~= inputApplied then

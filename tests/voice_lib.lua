@@ -97,3 +97,41 @@ assert(byKey.Spotify.channel == "voice.media", "an app playing into a filter tak
 assert(#byKey.Spotify.route == 1 and byKey.Spotify.route[1] == 31, "moving it moves the filter output")
 assert(byKey.Zen.channel == "voice.system", "channel comes from the first linked stream")
 assert(#byKey.Zen.route == 2, "moving an app moves every stream")
+
+local mic = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/mic.luau")
+
+assert(mic.parseTreatment(nil) == true, "missing treatment file means on")
+assert(mic.parseTreatment("off\n") == false, "off")
+assert(mic.parseTreatment("on") == true, "on")
+assert(mic.parseTreatment("junk") == true, "unreadable treatment means on")
+
+local function audioWith(names)
+  local nodes = {}
+  for i, name in ipairs(names) do
+    local class = name == mic.FILTER_OUT and "Audio/Source/Internal" or "Audio/Source"
+    nodes[i] = node(40 + i, name, class)
+  end
+  local audio = pw.snapshot(nodes)
+  audio.serials = {}
+  for i, name in ipairs(names) do
+    audio.serials[name] = 400 + i
+  end
+  return audio
+end
+
+local function route(names, picked, treatment, input, micIn, status, case)
+  local audio = audioWith(names)
+  local r = mic.route(audio.serials, pw.sourceChoices(audio), picked, treatment)
+  assert(r.input == input, case .. ": input " .. tostring(r.input))
+  assert(r.micIn == micIn, case .. ": micIn " .. tostring(r.micIn))
+  assert(r.status == status, case .. ": status " .. tostring(r.status))
+end
+
+local usb, pci = "alsa_input.usb-x", "alsa_input.pci-a"
+route({ usb, mic.FILTER_OUT }, usb, true, usb, mic.FILTER_OUT, "on", "on")
+route({ usb, mic.FILTER_OUT }, usb, false, usb, usb, "off", "off")
+route({ usb }, usb, true, usb, usb, "unavailable", "filter missing")
+route({ pci, usb, mic.FILTER_OUT }, "alsa_input.gone", true, usb, mic.FILTER_OUT, "on", "unplugged pick falls back to USB")
+route({ pci, usb }, pci, false, pci, pci, "off", "pick wins over USB")
+route({ pci }, nil, false, pci, pci, "off", "no pick and no USB takes any mic")
+route({}, nil, true, nil, nil, "unavailable", "no mic at all")
