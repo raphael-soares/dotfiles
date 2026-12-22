@@ -226,7 +226,7 @@ configure_seedfast() {
   while IFS=$'\t' read -r name path; do
     if ! jq -e --arg n "$name" 'has($n)' <<<"$have" >/dev/null; then
       apply "seedfast category $name missing" || continue
-      qbt /torrents/createCategory --data-urlencode "category=$name" --data-urlencode "savePath=$path"
+      qbt /torrents/createCategory --data-urlencode "category=$name" --data-urlencode "savePath=$path" >/dev/null
       log "seedfast category $name created"
     elif [[ $(jq -r --arg n "$name" '.[$n]' <<<"$have") != "$path" ]]; then
       apply "seedfast category $name path" || continue
