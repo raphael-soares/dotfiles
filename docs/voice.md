@@ -27,7 +27,8 @@ pick, or while the picked one is unplugged, it takes the first USB mic, then any
 
 ## App settings
 
-Set once per machine, so nothing treats the voice twice:
+`Mic` is the system's default input, so apps left on Default already get it. Set
+once per machine, so nothing treats the voice twice:
 
 | App | Setting |
 | --- | --- |
