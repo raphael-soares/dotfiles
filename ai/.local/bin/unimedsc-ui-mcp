@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# MCP server of the @unimedsc/ui design system, for any agent session.
+# Inside an app that installed the package it serves that version, as `unimedsc-ui mcp` would.
+# Elsewhere it serves a copy kept in ~/.local/share/unimedsc-ui, refreshed in the background
+# once a week. The global skill padrao-de-tela and agent revisor-de-experiencia link into it.
+set -euo pipefail
+
+dir=${XDG_DATA_HOME:-$HOME/.local/share}/unimedsc-ui
+copy=$dir/node_modules/@unimedsc/ui
+
+update() {
+  mkdir -p "$dir"
+  [[ -f $dir/package.json ]] || echo '{ "private": true }' >"$dir/package.json"
+  # npm expands the variable, so the token never lands on disk.
+  printf '%s\n' '@unimedsc:registry=https://npm.pkg.github.com' \
+    '//npm.pkg.github.com/:_authToken=${UNIMEDSC_NPM_TOKEN}' >"$dir/.npmrc"
+  local token
+  token=$(gh auth token --user soaresphael 2>/dev/null || gh auth token)
+  (cd "$dir" && UNIMEDSC_NPM_TOKEN=$token npm install --legacy-peer-deps --no-audit --no-fund \
+    --loglevel=error @unimedsc/ui@latest) >&2
+  touch "$dir/.updated"
+}
+
+case ${1:-} in
+  update) update; exit ;;
+  '') ;;
+  *) echo 'usage: unimedsc-ui-mcp [update]' >&2; exit 64 ;;
+esac
+
+if [[ -d $PWD/node_modules/@unimedsc/ui/manifestos ]]; then
+  exec node "$PWD/node_modules/@unimedsc/ui/bin/unimedsc-ui.mjs" mcp
+fi
+
+if [[ ! -d $copy/manifestos ]]; then
+  update
+elif [[ -z $(find "$dir/.updated" -mtime -7 2>/dev/null) ]]; then
+  setsid "$0" update >/dev/null 2>&1 </dev/null &
+fi
+exec node "$copy/bin/unimedsc-ui.mjs" mcp
