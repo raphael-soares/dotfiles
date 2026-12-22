@@ -135,3 +135,18 @@ route({ pci, usb, mic.FILTER_OUT }, "alsa_input.gone", true, usb, mic.FILTER_OUT
 route({ pci, usb }, pci, false, pci, pci, "off", "pick wins over USB")
 route({ pci }, nil, false, pci, pci, "off", "no pick and no USB takes any mic")
 route({}, nil, true, nil, nil, "unavailable", "no mic at all")
+
+local feeds = mic.feeds({
+  node(53, "voice.mic.in", "Stream/Input/Audio", { ["object.serial"] = 530 }),
+  node(54, "alsa_input.pci-a", "Audio/Source", { ["object.serial"] = 540 }),
+  node(55, "alsa_input.usb-b", "Audio/Source", { ["object.serial"] = 550 }),
+  { type = "PipeWire:Interface:Metadata", props = { ["metadata.name"] = "default" }, metadata = {
+    { subject = 53, key = "target.object", type = "Spa:Id", value = 550 },
+  } },
+  link(54, 53),
+  link(54, 53),
+})
+-- WirePlumber can hold a target in the metadata yet stay linked to the default mic (the target
+-- showed up after the stream), so what counts is the link, not the metadata.
+assert(feeds[53] == 540, "feeds come from links, not from target.object")
+assert(feeds[54] == nil, "a node nothing feeds has no entry")

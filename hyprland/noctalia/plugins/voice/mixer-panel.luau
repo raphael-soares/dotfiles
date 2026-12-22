@@ -1,6 +1,5 @@
 --!nonstrict
 local pw = require("./lib/pw.luau")
-local spectrum = require("./lib/spectrum.luau")
 local layout = require("./lib/layout.luau")
 local rows = require("./lib/rows.luau")
 local request = require("./lib/request.luau")
@@ -9,28 +8,11 @@ local sections = require("./lib/sections.luau")
 local pages = {
   { id = "sound", label = "Sound", glyph = "volume" },
   { id = "apps", label = "Apps", glyph = "apps" },
-  { id = "microphone", label = "Microphone", glyph = "microphone" },
 }
 
 local page = "sound"
 local render
 local show
-local bars = spectrum.new("voice-mixer-spectrum", function()
-  if page == "microphone" then
-    render()
-  end
-end)
-
-local function monitorCard()
-  local list = {}
-  for i, v in ipairs(bars.bars) do
-    table.insert(list, ui.box({ key = tostring(i), width = 12, height = math.max(3, math.floor(v * 110)), radius = 3,
-      fill = "primary" }))
-  end
-  return layout.card("monitor", {
-    ui.row({ gap = 4, align = "end", justify = "center", height = 110 }, list),
-  })
-end
 
 local function appIcon(app)
   local icon = noctalia.appIconPath(app.icon or app.key, 18)
@@ -40,14 +22,8 @@ local function appIcon(app)
   return ui.glyph({ name = "app-window", size = 18, color = "on_surface_variant" })
 end
 
--- The spectrum only runs on the Microphone page, the one place that shows it.
 show = function(id)
   page = id
-  if id == "microphone" then
-    bars.start(noctalia.state.get("input"))
-  else
-    bars.stop()
-  end
   render()
 end
 
@@ -119,29 +95,9 @@ local function appsSection(audio)
   return layout.section({ key = "apps", title = "Playing Now" }, { ui.scroll({ gap = 6, flexGrow = 1 }, list) })
 end
 
-local function switchRow(key, label, checked, event)
-  return layout.item({ key = key }, {
-    ui.label({ text = label, flexGrow = 1 }),
-    ui.toggle({ checked = checked, onChange = function(v) request(event, v == "true" and "on" or "off") end }),
-  })
-end
-
 local function pageBody(audio)
   if page == "apps" then
     return { appsSection(audio) }
-  end
-  if page == "microphone" then
-    local extras = noctalia.state.get("extras") or {}
-    local body = {}
-    table.insert(body, monitorCard())
-    table.insert(body, sections.input(audio, noctalia.state.get("input"), {
-      switchRow("hear", "Hear Myself", extras.hear == true, "hear"),
-    }))
-    local listeners = sections.listeners(audio)
-    if listeners then
-      table.insert(body, listeners)
-    end
-    return body
   end
   return { sections.output(audio), channelsSection(audio) }
 end
@@ -168,23 +124,8 @@ render = function()
   }))
 end
 
-for _, key in ipairs({ "audio", "extras" }) do
-  noctalia.state.watch(key, function() render() end)
-end
-
-noctalia.state.watch("input", function(source)
-  if page == "microphone" then
-    bars.restart(source)
-  end
-  render()
-end)
+noctalia.state.watch("audio", function() render() end)
 
 function onOpen()
   show("sound")
-end
-
--- Hearing yourself is only for a quick check, so it never outlives the mixer.
-function onClose()
-  bars.stop()
-  request("hear", "off")
 end

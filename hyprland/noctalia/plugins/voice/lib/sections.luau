@@ -32,7 +32,15 @@ function sections.output(audio)
   })
 end
 
--- extra rows go under the device picker (the mixer adds its switches there).
+function sections.switchRow(key, label, checked, event, enabled)
+  return layout.item({ key = key }, {
+    ui.label({ text = label, flexGrow = 1, color = enabled == false and "on_surface_variant" or nil }),
+    ui.toggle({ checked = checked, enabled = enabled ~= false,
+      onChange = function(v) request(event, v == "true" and "on" or "off") end }),
+  })
+end
+
+-- extra rows go under Noise Removal (the mixer adds its switches there).
 function sections.input(audio, current, extra)
   local names, labels, source = {}, {}, nil
   for i, src in ipairs(pw.sourceChoices(audio)) do
@@ -50,6 +58,12 @@ function sections.input(audio, current, extra)
   end
   table.insert(list, rows.picker({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
+  local t = noctalia.state.get("treatment")
+  if type(t) == "table" then
+    local available = t.status ~= "unavailable"
+    table.insert(list, sections.switchRow("treatment", available and "Noise Removal" or "Noise removal unavailable",
+      t.on and available, "treatment", available))
+  end
   for _, r in ipairs(extra or {}) do
     table.insert(list, r)
   end

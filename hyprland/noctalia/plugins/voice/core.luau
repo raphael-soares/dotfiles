@@ -6,6 +6,7 @@ local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
 local appsFile = stateDir .. "/apps.json"
 local inputFile = stateDir .. "/input"
+local treatmentFile = stateDir .. "/treatment"
 
 local audio = nil
 local channelTargets = {}
@@ -57,32 +58,36 @@ end
 
 local input = noctalia.readFile(inputFile)
 input = input and input:match("^%s*(.-)%s*$") or nil
-local inputApplied = nil
+local treatment = mic.parseTreatment(noctalia.readFile(treatmentFile))
 
--- Sunshine records the monitor of whatever sink is the default, so picking the soundbar mid-stream
--- also sent its audio to the other machine; it is held on its own sink, the "(stream)" output.
-local streamCaptureApplied = nil
-local function applyStreamCapture()
-  local serial = audio.serials[pw.STREAM_SINK]
-  local key = serial and audio.streamCaptureId and audio.streamCaptureId .. ":" .. serial
-  if key and key ~= streamCaptureApplied then
-    streamCaptureApplied = key
-    run({ "pw-metadata", tostring(audio.streamCaptureId), "target.object", tostring(serial), "Spa:Id" })
+-- Targets go by serial, which changes when a device comes back or PipeWire restarts, so every
+-- snapshot compares them with what is really linked and points again what is off.
+local function point(id, name)
+  local serial = name and audio.serials[name]
+  if id and serial and audio.feeds[id] ~= serial then
+    audio.feeds[id] = serial
+    run({ "pw-metadata", tostring(id), "target.object", tostring(serial), "Spa:Id" })
   end
 end
 
--- voice.mic.in follows the picked mic by serial, which changes when the device comes back,
--- so every snapshot points it again; with no pick it takes the first USB mic, then any mic.
-local function applyInput()
-  local name = mic.pickInput(audio.serials, pw.sourceChoices(audio), input)
-  local serial = name and audio.serials[name]
-  local key = serial and audio.micInId and audio.micInId .. ":" .. serial
-  if key and key ~= inputApplied then
-    inputApplied = key
-    run({ "pw-metadata", tostring(audio.micInId), "target.object", tostring(serial), "Spa:Id" })
+-- Sunshine records the monitor of whatever sink is the default, so picking the soundbar mid-stream
+-- also sent its audio to the other machine; it is held on its own sink, the "(stream)" output.
+local function applyStreamCapture()
+  point(audio.streamCaptureId, pw.STREAM_SINK)
+end
+
+-- The filter always reads the picked mic; Mic (voice.mic.in) reads the filter or, when the
+-- treatment is off or its plugin is missing, the picked mic itself.
+local function applyRoute()
+  local route = mic.route(audio.serials, pw.sourceChoices(audio), input, treatment)
+  point(audio.filterInId, route.input)
+  point(audio.micInId, route.micIn)
+  if route.input ~= noctalia.state.get("input") then
+    noctalia.state.set("input", route.input)
   end
-  if name ~= noctalia.state.get("input") then
-    noctalia.state.set("input", name)
+  local t = noctalia.state.get("treatment")
+  if type(t) ~= "table" or t.on ~= treatment or t.status ~= route.status then
+    noctalia.state.set("treatment", { on = treatment, status = route.status })
   end
 end
 
@@ -90,7 +95,7 @@ local function publishAudio()
   if not audio then
     return
   end
-  applyInput()
+  applyRoute()
   for _, c in ipairs(audio.channels) do
     c.target = channelTargets[c.name] or "output"
   end
@@ -121,7 +126,7 @@ local function snapshot()
       local peer = noctalia.readFile(remote .. "peer")
       audio.streamPeer = type(peer) == "string" and noctalia.string.trim(peer) or "Remote"
     end
-    audio.outIds, audio.serials = {}, {}
+    audio.outIds, audio.serials, audio.feeds = {}, {}, mic.feeds(dump)
     for _, o in ipairs(dump) do
       local p = o.info and o.info.props
       if o.type == "PipeWire:Interface:Node" and p and p["node.name"] then
@@ -130,6 +135,8 @@ local function snapshot()
           audio.outIds[p["node.name"]] = o.id
         elseif p["node.name"] == "voice.mic.in" then
           audio.micInId = o.id
+        elseif p["node.name"] == mic.FILTER_IN then
+          audio.filterInId = o.id
         elseif p["node.name"] == "sunshine" then
           audio.streamCaptureId = o.id
         end
@@ -150,12 +157,11 @@ end
 local extras = { hear = false }
 
 -- runAsync returns no handle, so the loopback is found again by its node name.
--- It taps the physical mic before the Push to Talk mute and skips the channels, so the check never depends on them.
+-- It plays Mic itself, so it is exactly what the apps hear, treated or not.
 local function setHear(on)
-  local source = noctalia.state.get("input")
-  if on and not extras.hear and source then
+  if on and not extras.hear then
     local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
-    run({ "pw-loopback", "-n", "voice.monitor", "-C", source, "-P", sink })
+    run({ "pw-loopback", "-n", "voice.monitor", "-C", "voice.mic", "-P", sink })
   elseif not on then
     run({ "pkill", "-f", "pw-loopback -n voice.monitor" })
   end
@@ -173,11 +179,11 @@ local function handle(event, a1, a2)
     noctalia.mkdirAll(stateDir)
     noctalia.writeFile(inputFile, a1)
     publishAudio()
-    if extras.hear then
-      local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
-      run({ "sh", "-c", "pkill -f '[p]w-loopback -n voice.monitor'; exec pw-loopback -n voice.monitor -C \"$1\" -P \"$2\"",
-        "sh", a1, sink })
-    end
+  elseif event == "treatment" and a1 then
+    treatment = a1 == "on"
+    noctalia.mkdirAll(stateDir)
+    noctalia.writeFile(treatmentFile, treatment and "on" or "off")
+    publishAudio()
   elseif event == "channel" and a1 and a2 then
     channelTargets[a1] = a2 ~= "output" and a2 or nil
     saveTargets()
