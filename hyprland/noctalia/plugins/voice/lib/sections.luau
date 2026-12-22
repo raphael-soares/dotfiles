@@ -81,4 +81,23 @@ function sections.listeners(audio)
   })
 end
 
+-- The microphone controls, the same in the mic widget's panel and the mixer's Microphone page.
+-- bars is a spectrum.new() the caller starts and stops; height sizes its card.
+function sections.microphone(audio, bars, height)
+  local list = {}
+  for i, v in ipairs(bars.bars) do
+    table.insert(list, ui.box({ key = tostring(i), width = math.floor(height / 11), radius = 3, fill = "primary",
+      height = math.max(3, math.floor(v * height)) }))
+  end
+  local extras = noctalia.state.get("extras") or {}
+  local body = {
+    layout.card("monitor", { ui.row({ gap = 3, align = "end", justify = "center", height = height }, list) }),
+    sections.input(audio, noctalia.state.get("input"), {
+      sections.switchRow("hear", "Hear Myself", extras.hear == true, "hear"),
+    }),
+  }
+  table.insert(body, sections.listeners(audio))
+  return body
+end
+
 return sections

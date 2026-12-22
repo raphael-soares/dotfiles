@@ -1,5 +1,6 @@
 --!nonstrict
 local pw = require("./lib/pw.luau")
+local spectrum = require("./lib/spectrum.luau")
 local layout = require("./lib/layout.luau")
 local rows = require("./lib/rows.luau")
 local request = require("./lib/request.luau")
@@ -8,11 +9,18 @@ local sections = require("./lib/sections.luau")
 local pages = {
   { id = "sound", label = "Sound", glyph = "volume" },
   { id = "apps", label = "Apps", glyph = "apps" },
+  { id = "microphone", label = "Microphone", glyph = "microphone" },
 }
 
 local page = "sound"
 local render
 local show
+-- The spectrum only runs on the Microphone page, the one place in the mixer that shows it.
+local bars = spectrum.new("voice-mixer-spectrum", function()
+  if page == "microphone" then
+    render()
+  end
+end)
 
 local function appIcon(app)
   local icon = noctalia.appIconPath(app.icon or app.key, 18)
@@ -24,6 +32,11 @@ end
 
 show = function(id)
   page = id
+  if id == "microphone" then
+    bars.start(noctalia.state.get("input"))
+  else
+    bars.stop()
+  end
   render()
 end
 
@@ -99,6 +112,9 @@ local function pageBody(audio)
   if page == "apps" then
     return { appsSection(audio) }
   end
+  if page == "microphone" then
+    return sections.microphone(audio, bars, 110)
+  end
   return { sections.output(audio), channelsSection(audio) }
 end
 
@@ -124,8 +140,23 @@ render = function()
   }))
 end
 
-noctalia.state.watch("audio", function() render() end)
+for _, key in ipairs({ "audio", "extras", "treatment" }) do
+  noctalia.state.watch(key, function() render() end)
+end
+
+noctalia.state.watch("input", function(source)
+  if page == "microphone" then
+    bars.restart(source)
+  end
+  render()
+end)
 
 function onOpen()
   show("sound")
+end
+
+-- Hearing yourself is only for a quick check, so it never outlives the mixer.
+function onClose()
+  bars.stop()
+  request("hear", "off")
 end
