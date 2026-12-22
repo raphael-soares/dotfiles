@@ -161,7 +161,7 @@ local extras = { hear = false }
 local function setHear(on)
   if on and not extras.hear then
     local sink = audio and audio.defaultSink or "@DEFAULT_SINK@"
-    run({ "pw-loopback", "-n", "voice.monitor", "-C", "voice.mic", "-P", sink })
+    run({ "pw-loopback", "-n", "voice.monitor", "-l", "10", "-C", "voice.mic", "-P", sink })
   elseif not on then
     run({ "pkill", "-f", "pw-loopback -n voice.monitor" })
   end
