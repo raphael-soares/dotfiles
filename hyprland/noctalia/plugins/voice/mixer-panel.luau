@@ -21,11 +21,11 @@ local bars = spectrum.new("voice-mixer-spectrum", function()
   end
 end)
 
-local function monitorCard(open)
+local function monitorCard()
   local list = {}
   for i, v in ipairs(bars.bars) do
     table.insert(list, ui.box({ key = tostring(i), width = 12, height = math.max(3, math.floor(v * 110)), radius = 3,
-      fill = open and "error" or "primary" }))
+      fill = "primary" }))
   end
   return layout.card("monitor", {
     ui.row({ gap = 4, align = "end", justify = "center", height = 110 }, list),
@@ -133,11 +133,7 @@ local function pageBody(audio)
   if page == "microphone" then
     local extras = noctalia.state.get("extras") or {}
     local body = {}
-    local state = noctalia.state.get("mic")
-    if type(state) == "table" then
-      table.insert(body, sections.voiceState(state))
-      table.insert(body, monitorCard(state.open))
-    end
+    table.insert(body, monitorCard())
     table.insert(body, sections.input(audio, noctalia.state.get("input"), {
       switchRow("hear", "Hear Myself", extras.hear == true, "hear"),
     }))
@@ -172,7 +168,7 @@ render = function()
   }))
 end
 
-for _, key in ipairs({ "audio", "mic", "extras" }) do
+for _, key in ipairs({ "audio", "extras" }) do
   noctalia.state.watch(key, function() render() end)
 end
 

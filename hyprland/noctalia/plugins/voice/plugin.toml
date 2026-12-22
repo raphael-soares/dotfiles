@@ -5,7 +5,7 @@ plugin_api = 60
 author = "raphael"
 license = "MIT"
 icon = "microphone"
-description = "Push to talk, open mic and mute for the voice chat, plus the Game, Chat, Media and System channels."
+description = "Treated mic for every app, plus the Game, Chat, Media and System channels."
 tags = ["audio", "bar", "panel"]
 dependencies = ["pactl", "pw-dump", "pw-metadata", "jq"]
 
@@ -58,17 +58,3 @@ height = 522
 # auto opens it against whichever edge the bar sits on.
 placement = "floating"
 position = "auto"
-
-# Shown above fullscreen games while the mic is open.
-[[layer]]
-id = "mic-indicator"
-entry = "mic-indicator.luau"
-layer = "overlay"
-anchors = ["top", "right"]
-width = 40
-height = 24
-margins = { top = 12, right = 12, bottom = 0, left = 0 }
-exclusive_zone = 0
-keyboard = "none"
-click_through = true
-output = "all"

@@ -1,45 +1,4 @@
 local repo = arg[1] or "."
-local State = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/state.luau")
-
-local function run(...)
-  local s = State.initial()
-  for _, e in ipairs({ ... }) do
-    s = State.apply(s, e)
-  end
-  return s
-end
-
-local function expect(s, text, open, case)
-  local got = State.label(s).text
-  assert(got == text, case .. ": label " .. got .. ", want " .. text)
-  assert(State.micOpen(s) == open, case .. ": micOpen " .. tostring(State.micOpen(s)))
-end
-
-expect(run(), "Push to Talk", false, "initial")
-expect(run("talk-press"), "Talking", true, "press in PTT")
-expect(run("talk-press", "talk-release"), "Push to Talk", false, "release in PTT")
-
-expect(run("talk-press", "mode"), "LIVE", true, "mode while talking")
-expect(run("talk-press", "mode", "talk-release"), "LIVE", true, "release after mode while talking")
-expect(run("mode", "talk-press", "talk-release"), "LIVE", true, "press and release in open")
-expect(run("mode", "mode"), "Push to Talk", false, "mode back to ptt")
-
-local function same(a, b)
-  return a.mode == b.mode and a.talking == b.talking
-end
-assert(same(run("mode", "reset"), State.initial()), "reset from LIVE")
-assert(same(run("talk-press", "reset"), State.initial()), "reset while talking")
-
-local base = State.initial()
-assert(same(State.apply(base, "bogus"), base), "unknown event")
-assert(same(base, State.initial()), "apply must not mutate its input")
-State.apply(base, "mode")
-assert(base.mode == "ptt", "apply must not mutate its input")
-
-assert(State.osd(run(), run("talk-press")) == "Microphone: Talking", "osd talking")
-assert(State.osd(run(), run("mode")) == "Microphone: LIVE", "osd open mic")
-assert(State.osd(run("mode"), run("mode", "mode")) == "Microphone: Push to Talk", "osd back to ptt")
-
 local pw = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/pw.luau")
 
 local function node(id, name, class, extra)

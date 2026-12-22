@@ -1,63 +1,17 @@
 --!nonstrict
-local State = require("./lib/state.luau")
 local pw = require("./lib/pw.luau")
 
-local RELEASE_TAIL_MS = 200
 local stateDir = noctalia.expandPath("~/.local/state/voice")
 local channelsFile = stateDir .. "/channels.json"
 local appsFile = stateDir .. "/apps.json"
 local inputFile = stateDir .. "/input"
 
-local mic = State.initial()
-local releaseAt = nil
 local audio = nil
 local channelTargets = {}
 local appTargets = {}
 
 local function run(argv)
   noctalia.runAsync(argv)
-end
-
-local function publishMic()
-  local label = State.label(mic)
-  noctalia.state.set("mic", { text = label.text, tone = label.tone,
-    open = State.micOpen(mic), mode = mic.mode })
-end
-
--- A screenshot editor is a fullscreen window, which overlay layers still cover, so it hides the indicator.
-local capturing = false
-
-local function setMic(next)
-  local prev = mic
-  mic = next
-  if State.micOpen(prev) ~= State.micOpen(mic) then
-    local open = State.micOpen(mic)
-    run({ "pactl", "set-source-mute", "voice.mic", open and "0" or "1" })
-    noctalia.sound.play(open and "on" or "off")
-    if open and not capturing then
-      noctalia.layer.show("mic-indicator")
-    else
-      noctalia.layer.hide("mic-indicator")
-    end
-  elseif prev.mode ~= mic.mode then
-    noctalia.sound.play("on")
-  end
-  local osd = State.osd(prev, mic)
-  if osd then
-    noctalia.osd.show(State.micOpen(mic) and "microphone" or "microphone-off", osd,
-      { inactive = not State.micOpen(mic) })
-  end
-  publishMic()
-end
-
-local function applyMic(event)
-  if event == "talk-press" then
-    releaseAt = nil
-  elseif event == "talk-release" and mic.talking then
-    releaseAt = noctalia.nowMs() + RELEASE_TAIL_MS
-    return
-  end
-  setMic(State.apply(mic, event))
 end
 
 local function saveTargets()
@@ -219,9 +173,7 @@ end
 local dirtyAt = nil
 
 local function handle(event, a1, a2)
-  if event == "talk-press" or event == "talk-release" or event == "mode" then
-    applyMic(event)
-  elseif event == "output" and a1 then
+  if event == "output" and a1 then
     run({ "pactl", "set-default-sink", a1 })
   elseif event == "input" and a1 then
     input = a1
@@ -260,13 +212,6 @@ local function handle(event, a1, a2)
     run({ "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle" })
   elseif event == "hear" and a1 then
     setHear(a1 == "on")
-  elseif event == "capture" and a1 then
-    capturing = a1 == "on"
-    if not capturing and State.micOpen(mic) then
-      noctalia.layer.show("mic-indicator")
-    else
-      noctalia.layer.hide("mic-indicator")
-    end
   end
 end
 
@@ -275,13 +220,7 @@ channelTargets = raw and noctalia.json.decode(raw) or {}
 raw = noctalia.readFile(appsFile)
 appTargets = raw and noctalia.json.decode(raw) or {}
 
-noctalia.sound.load("on", "sounds/on.ogg", function() end)
-noctalia.sound.load("off", "sounds/off.ogg", function() end)
-
-run({ "pactl", "set-source-mute", "voice.mic", "1" })
-
 setHear(false)
-publishMic()
 snapshot()
 
 -- pactl subscribe ends when PipeWire restarts; the loop brings it back so the panels keep updating.
@@ -295,10 +234,6 @@ noctalia.setUpdateInterval(25)
 
 function update()
   local now = noctalia.nowMs()
-  if releaseAt and now >= releaseAt then
-    releaseAt = nil
-    setMic(State.apply(mic, "talk-release"))
-  end
   if dirtyAt and now >= dirtyAt then
     dirtyAt = nil
     snapshot()
@@ -326,6 +261,5 @@ function onResume()
 end
 
 function onExit()
-  noctalia.runAsync({ "pactl", "set-source-mute", "voice.mic", "1" })
   noctalia.runAsync({ "pkill", "-f", "pw-loopback -n voice.monitor" })
 end

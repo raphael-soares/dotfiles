@@ -21,16 +21,12 @@ if [[ ${1:-} == window ]]; then
   [[ -n $region ]] && args+=(--region "$region")
 fi
 
-# The editor is a fullscreen window, and Noctalia's panels and the mic indicator live on the
-# overlay layer, which Hyprland draws above it. They are already in the frozen image, so the
-# live copies close once the editor is up and the indicator returns when it closes.
+# The editor is a fullscreen window, and Noctalia's panels live on the overlay layer, which
+# Hyprland draws above it. They are already in the frozen image, so they close once the
+# editor is up.
 editor() { hyprctl clients -j | jq -e 'any(.[]; .class == "flameshot" and .title == "flameshot")' >/dev/null; }
-overlays() { noctalia msg plugin raphael/voice:core all capture "$1" >/dev/null 2>&1 || true; }
 
 flameshot "${args[@]}" &
 for _ in {1..40}; do editor && break; sleep 0.05; done
 editor || exit 0
 noctalia msg panel-close >/dev/null 2>&1 || true
-overlays on
-trap 'overlays off' EXIT
-while editor; do sleep 0.2; done
