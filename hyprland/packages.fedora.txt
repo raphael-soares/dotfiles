@@ -30,3 +30,4 @@ greetd
 noctalia-greeter-git
 libnotify
 Sunshine
+lsp-plugins-ladspa

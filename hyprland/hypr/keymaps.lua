@@ -114,8 +114,3 @@ hl.bind(
   { dont_inhibit = true }
 )
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("screenshot"))
-
-local voice = "noctalia msg plugin raphael/voice:core all "
-hl.bind("F1", hl.dsp.exec_cmd(voice .. "talk-press"), { non_consuming = true })
-hl.bind("F1", hl.dsp.exec_cmd(voice .. "talk-release"), { release = true, non_consuming = true })
-hl.bind("ALT + F1", hl.dsp.exec_cmd(voice .. "mode"))

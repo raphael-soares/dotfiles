@@ -32,35 +32,15 @@ function sections.output(audio)
   })
 end
 
-local function headline(mic)
-  if mic.mode == "open" then
-    return "Open Mic", "Everyone can hear you"
-  end
-  if mic.open then
-    return "Talking", "Release F1 to stop"
-  end
-  return "Push to Talk", "Hold F1 to talk"
+function sections.switchRow(key, label, checked, event, enabled)
+  return layout.item({ key = key }, {
+    ui.label({ text = label, flexGrow = 1, color = enabled == false and "on_surface_variant" or nil }),
+    ui.toggle({ checked = checked, enabled = enabled ~= false,
+      onChange = function(v) request(event, v == "true" and "on" or "off") end }),
+  })
 end
 
-function sections.voiceState(mic, level)
-  local title, hint = headline(mic)
-  local color = mic.open and "error" or "on_surface"
-  return layout.card("state", { ui.row({ gap = 12, align = "center", tooltip = "Switch Push to Talk and Open Mic  Alt F1",
-    onClick = function() request("mode") end }, {
-    level and ui.row({ gap = 0, align = "center", width = 68 }, {
-      ui.ring({ key = "level", progress = level, thickness = 3, width = 48, height = 48,
-        fill = mic.open and "error" or "primary", track = "outline_variant" }),
-      ui.glyph({ name = "microphone", size = 20, color = color, width = 20,
-        translateX = -34 }),
-    }) or ui.glyph({ name = "microphone", size = 22, color = color }),
-    ui.column({ gap = 0, flexGrow = 1, translateX = level and -20 or 0 }, {
-      ui.label({ text = title, fontSize = 15, fontWeight = "bold", color = color }),
-      ui.label({ text = hint, fontSize = 12, color = "on_surface_variant" }),
-    }),
-  }) }, mic.open and "error" or nil)
-end
-
--- extra rows go under the device picker (the mixer adds its switches there).
+-- extra rows go under Noise Removal (the mixer adds its switches there).
 function sections.input(audio, current, extra)
   local names, labels, source = {}, {}, nil
   for i, src in ipairs(pw.sourceChoices(audio)) do
@@ -78,6 +58,12 @@ function sections.input(audio, current, extra)
   end
   table.insert(list, rows.picker({ key = "device", options = labels, selectedIndex = selected and selected - 1 or nil,
     placeholder = "No input", onChange = function(i) request("input", names[tonumber(i) + 1]) end }))
+  local t = noctalia.state.get("treatment")
+  if type(t) == "table" then
+    local available = t.status ~= "unavailable"
+    table.insert(list, sections.switchRow("treatment", available and "Noise Removal" or "Noise removal unavailable",
+      t.on and available, "treatment", available))
+  end
   for _, r in ipairs(extra or {}) do
     table.insert(list, r)
   end

@@ -54,6 +54,7 @@ default_target_type = "symbolic"
 "hyprland/noctalia/plugins/hypr-remote" = { type = "symbolic", target = "~/.config/noctalia-plugins/hypr-remote", recurse = false }
 "hyprland/noctalia/plugins/voice" = { type = "symbolic", target = "~/.config/noctalia-plugins/voice", recurse = false }
 "hyprland/audio/pipewire/60-voice-nodes.conf" = "~/.config/pipewire/pipewire.conf.d/60-voice-nodes.conf"
+"hyprland/audio/pipewire/61-voice-mic-filter.conf" = "~/.config/pipewire/pipewire.conf.d/61-voice-mic-filter.conf"
 "hyprland/audio/wireplumber/60-voice-default-channel.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-voice-default-channel.conf"
 "hyprland/audio/wireplumber/60-no-hdmi-audio.conf" = "~/.config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf"
 "hyprland/audio/wireplumber/scripts/voice-default-channel.lua" = "~/.local/share/wireplumber/scripts/voice-default-channel.lua"

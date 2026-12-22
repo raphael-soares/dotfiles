@@ -20,6 +20,16 @@ if [[ $DISTRO == fedora ]]; then
     step "curl -fsSL --create-dirs -o ~/.local/share/nautilus-python/extensions/syncfast_nautilus.py https://raw.githubusercontent.com/raphael-soares/syncfast/v$sf_ver/packaging/nautilus/syncfast_nautilus.py && mkdir -p ${STATE/#"$HOME"/\~} && echo $sf_ver > ${STATE/#"$HOME"/\~}/syncfast-nautilus && nautilus -q"
   fi
 fi
+# Fedora has no DeepFilterNet package; its LADSPA plugin goes where PipeWire's filter-chain
+# looks (lsp-plugins-ladspa owns the directory). Without it Mic carries the raw mic.
+if [[ $DISTRO == fedora && ! -e /usr/lib64/ladspa/libdeep_filter_ladspa.so ]]; then
+  step "sudo curl -fsSL -o /usr/lib64/ladspa/libdeep_filter_ladspa.so https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/libdeep_filter_ladspa-0.5.6-x86_64-unknown-linux-gnu.so && systemctl --user restart pipewire wireplumber"
+fi
+# App settings live in each app, out of reach of the dotfiles; shown until marked done.
+if [[ ! -e $STATE/mic-apps ]]; then
+  step "mkdir -p ${STATE/#"$HOME"/\~} && touch ${STATE/#"$HOME"/\~}/mic-apps"
+  note "first point Discord, Teams, games and GSR at Mic; turn off Krisp, echo cancellation and noise suppression (docs/voice.md)"
+fi
 # bin/monitor-away asks the monitor which input it shows over DDC; Arch keeps the
 # i2c devices to that group (Fedora grants them to the logged-in user).
 if getent group i2c >/dev/null && ! grep -qw i2c <<<"$(id -nG)"; then

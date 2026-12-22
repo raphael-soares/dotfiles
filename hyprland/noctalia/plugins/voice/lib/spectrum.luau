@@ -1,6 +1,5 @@
 --!nonstrict
--- Cava bars of the picked physical mic, before the Push to Talk mute,
--- so the voice shows while checking the mic even when nobody hears it.
+-- Cava bars of the picked physical mic: the raw input, before the treatment.
 -- The FFT runs in cava: in Luau it overran noctalia's callback CPU budget under load,
 -- and noctalia then disabled the whole panel.
 local spectrum = {}

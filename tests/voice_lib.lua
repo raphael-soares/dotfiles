@@ -1,45 +1,4 @@
 local repo = arg[1] or "."
-local State = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/state.luau")
-
-local function run(...)
-  local s = State.initial()
-  for _, e in ipairs({ ... }) do
-    s = State.apply(s, e)
-  end
-  return s
-end
-
-local function expect(s, text, open, case)
-  local got = State.label(s).text
-  assert(got == text, case .. ": label " .. got .. ", want " .. text)
-  assert(State.micOpen(s) == open, case .. ": micOpen " .. tostring(State.micOpen(s)))
-end
-
-expect(run(), "Push to Talk", false, "initial")
-expect(run("talk-press"), "Talking", true, "press in PTT")
-expect(run("talk-press", "talk-release"), "Push to Talk", false, "release in PTT")
-
-expect(run("talk-press", "mode"), "LIVE", true, "mode while talking")
-expect(run("talk-press", "mode", "talk-release"), "LIVE", true, "release after mode while talking")
-expect(run("mode", "talk-press", "talk-release"), "LIVE", true, "press and release in open")
-expect(run("mode", "mode"), "Push to Talk", false, "mode back to ptt")
-
-local function same(a, b)
-  return a.mode == b.mode and a.talking == b.talking
-end
-assert(same(run("mode", "reset"), State.initial()), "reset from LIVE")
-assert(same(run("talk-press", "reset"), State.initial()), "reset while talking")
-
-local base = State.initial()
-assert(same(State.apply(base, "bogus"), base), "unknown event")
-assert(same(base, State.initial()), "apply must not mutate its input")
-State.apply(base, "mode")
-assert(base.mode == "ptt", "apply must not mutate its input")
-
-assert(State.osd(run(), run("talk-press")) == "Microphone: Talking", "osd talking")
-assert(State.osd(run(), run("mode")) == "Microphone: LIVE", "osd open mic")
-assert(State.osd(run("mode"), run("mode", "mode")) == "Microphone: Push to Talk", "osd back to ptt")
-
 local pw = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/pw.luau")
 
 local function node(id, name, class, extra)
@@ -138,3 +97,56 @@ assert(byKey.Spotify.channel == "voice.media", "an app playing into a filter tak
 assert(#byKey.Spotify.route == 1 and byKey.Spotify.route[1] == 31, "moving it moves the filter output")
 assert(byKey.Zen.channel == "voice.system", "channel comes from the first linked stream")
 assert(#byKey.Zen.route == 2, "moving an app moves every stream")
+
+local mic = dofile(repo .. "/hyprland/noctalia/plugins/voice/lib/mic.luau")
+
+assert(mic.parseTreatment(nil) == true, "missing treatment file means on")
+assert(mic.parseTreatment("off\n") == false, "off")
+assert(mic.parseTreatment("on") == true, "on")
+assert(mic.parseTreatment("junk") == true, "unreadable treatment means on")
+
+local function audioWith(names)
+  local nodes = {}
+  for i, name in ipairs(names) do
+    local class = name == mic.FILTER_OUT and "Audio/Source/Internal" or "Audio/Source"
+    nodes[i] = node(40 + i, name, class)
+  end
+  local audio = pw.snapshot(nodes)
+  audio.serials = {}
+  for i, name in ipairs(names) do
+    audio.serials[name] = 400 + i
+  end
+  return audio
+end
+
+local function route(names, picked, treatment, input, micIn, status, case)
+  local audio = audioWith(names)
+  local r = mic.route(audio.serials, pw.sourceChoices(audio), picked, treatment)
+  assert(r.input == input, case .. ": input " .. tostring(r.input))
+  assert(r.micIn == micIn, case .. ": micIn " .. tostring(r.micIn))
+  assert(r.status == status, case .. ": status " .. tostring(r.status))
+end
+
+local usb, pci = "alsa_input.usb-x", "alsa_input.pci-a"
+route({ usb, mic.FILTER_OUT }, usb, true, usb, mic.FILTER_OUT, "on", "on")
+route({ usb, mic.FILTER_OUT }, usb, false, usb, usb, "off", "off")
+route({ usb }, usb, true, usb, usb, "unavailable", "filter missing")
+route({ pci, usb, mic.FILTER_OUT }, "alsa_input.gone", true, usb, mic.FILTER_OUT, "on", "unplugged pick falls back to USB")
+route({ pci, usb }, pci, false, pci, pci, "off", "pick wins over USB")
+route({ pci }, nil, false, pci, pci, "off", "no pick and no USB takes any mic")
+route({}, nil, true, nil, nil, "unavailable", "no mic at all")
+
+local feeds = mic.feeds({
+  node(53, "voice.mic.in", "Stream/Input/Audio", { ["object.serial"] = 530 }),
+  node(54, "alsa_input.pci-a", "Audio/Source", { ["object.serial"] = 540 }),
+  node(55, "alsa_input.usb-b", "Audio/Source", { ["object.serial"] = 550 }),
+  { type = "PipeWire:Interface:Metadata", props = { ["metadata.name"] = "default" }, metadata = {
+    { subject = 53, key = "target.object", type = "Spa:Id", value = 550 },
+  } },
+  link(54, 53),
+  link(54, 53),
+})
+-- WirePlumber can hold a target in the metadata yet stay linked to the default mic (the target
+-- showed up after the stream), so what counts is the link, not the metadata.
+assert(feeds[53] == 540, "feeds come from links, not from target.object")
+assert(feeds[54] == nil, "a node nothing feeds has no entry")
