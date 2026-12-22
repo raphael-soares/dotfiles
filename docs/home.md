@@ -76,7 +76,7 @@ out of its sight.
 - What is done in a local folder moves to its `Archive/`. Never a hidden folder.
 - No other area at the top of the home: no `~/Notes`, no `~/University`.
 - `.torrent` files go to `~/Drive/Personal/Torrents`, never next to the content.
-  qBittorrent (home PC, `docs/media.md`) copies them there, and each category
+  seedfast (home PC, `docs/media.md`) copies them there, and each category
   saves to the folder of the same name (`Books/Mangas` in `~/Media/Books/Mangas`,
   `Games/ROMs/PSP` in `~/Games/ROMs/PSP`). Movies and shows go through Radarr and
   Sonarr: downloaded to `~/Media/Downloads`, hardlinked into `~/Media/Movies` and

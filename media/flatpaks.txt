@@ -1,1 +1,2 @@
 org.jellyfin.JellyfinDesktop
+https://raphael-soares.github.io/seedfast/io.github.raphael_soares.seedfast.flatpakref

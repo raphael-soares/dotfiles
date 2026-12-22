@@ -1,7 +1,6 @@
 docker-ce
 docker-compose-plugin
 gettext-envsubst
-qbittorrent
 mkvtoolnix
 rclone
 sqlite

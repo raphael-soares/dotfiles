@@ -59,7 +59,7 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
 laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
   .config/shell/rc.d/work.sh)
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
-  .config/autostart/org.qbittorrent.qBittorrent.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
+  .config/autostart/io.github.raphael_soares.seedfast.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service
   .local/bin/craft-mcp .local/bin/creative-deploy
   .config/OpenRGB/OFF.orp)
 

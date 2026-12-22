@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=seedfast
+Exec=flatpak run io.github.raphael_soares.seedfast --start-hidden
+Icon=io.github.raphael_soares.seedfast
+X-GNOME-Autostart-enabled=true

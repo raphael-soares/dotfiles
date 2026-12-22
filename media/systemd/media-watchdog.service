@@ -1,5 +1,5 @@
 [Unit]
-Description=Restart media services that stopped answering and reopen qBittorrent
+Description=Restart media services that stopped answering and reopen seedfast
 OnFailure=media-failure@%n.service
 
 [Service]

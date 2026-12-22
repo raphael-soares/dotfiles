@@ -621,6 +621,13 @@ source = "builtin"
         input_path = "$XDG_CONFIG_HOME/noctalia/templates/flameshot.ini"
         output_path = "$XDG_CONFIG_HOME/flameshot/flameshot.ini"
 
+        # seedfast's palette, from contrib/noctalia in its repo. The laptop has no seedfast and skips it.
+        [theme.templates.user.seedfast]
+        input_path_modes = { dark = "$XDG_CONFIG_HOME/noctalia/templates/seedfast/seedfast-dark.json", light = "$XDG_CONFIG_HOME/noctalia/templates/seedfast/seedfast-light.json" }
+        output_path = "$XDG_CONFIG_HOME/seedfast/themes/noctalia.json"
+        post_hook = "flatpak run io.github.raphael_soares.seedfast reload-themes >/dev/null 2>&1 || true"
+        requires_path = "$XDG_CONFIG_HOME/seedfast"
+
 [wallpaper]
 directory = "/home/raphael/Pictures/Wallpaper"
 
