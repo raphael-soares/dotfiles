@@ -46,6 +46,13 @@ hl.config({
     hide_on_key_press = true,
   },
 
+  render = {
+    -- Entering or leaving HDR is a modeset: the LG blanks for a second each time a
+    -- fullscreen HDR app (Stremio) gains or loses the screen. Its EDID peak is 248 nits,
+    -- so HDR gains nothing over SDR there.
+    cm_auto_hdr = 0,
+  },
+
   binds = {
     hide_special_on_workspace_change = true,
   },
