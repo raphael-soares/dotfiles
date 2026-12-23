@@ -220,8 +220,8 @@ keys from `media.env` (`RADARR__AUTH__APIKEY`, `SONARR__AUTH__APIKEY`).
 Radarr and Sonarr have one profile, `Manual`: every quality allowed, no
 upgrades, no custom format scores. What gets downloaded is exactly what was
 picked in Stremio, so the size, codec and audio choices are made there. The
-2.4 GHz Wi-Fi to the TV carries about 27 Mbit/s on average, roughly a 24 GB
-two hour 4K film.
+PC is on the cable, so the TV's own 5 GHz Wi-Fi sets how big a file plays
+without stutter.
 
 Embedded image subtitles (PGS, VobSub) don't satisfy Bazarr: the Samsung app
 can't draw them, so Jellyfin would burn them in and re-encode the film to SDR

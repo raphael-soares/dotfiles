@@ -19,7 +19,7 @@ fi
 if have tuned-adm && [[ $(tuned-adm active 2>/dev/null) != *throughput-performance ]]; then
   step "sudo tuned-adm profile throughput-performance"
 fi
-need_file home/networkmanager/wake-on-wlan.conf /etc/NetworkManager/conf.d/wake-on-wlan.conf "sudo systemctl restart NetworkManager"
+need_file home/networkmanager/wake-on-lan.conf /etc/NetworkManager/conf.d/wake-on-lan.conf "sudo systemctl restart NetworkManager"
 # The swap grows at the next boot; restarting it now would pull gigabytes back into RAM.
 need_file home/zram/zram-generator.conf /etc/systemd/zram-generator.conf "sudo systemctl daemon-reload"
 need_file home/logind/power-key.conf /etc/systemd/logind.conf.d/power-key.conf "sudo systemctl kill -s HUP systemd-logind"
@@ -40,7 +40,7 @@ if flatpak info io.missioncenter.MissionCenter >/dev/null 2>&1; then
   mc="flatpak run --command=gsettings io.missioncenter.MissionCenter"
   mc_now=$($mc list-recursively io.missioncenter.MissionCenter 2>/dev/null)
   for kv in performance-show-network-virtual=false performance-show-network-vpn=false \
-    performance-show-network-other=false performance-show-network-wired=false \
+    performance-show-network-other=false performance-show-network-wireless=false \
     performance-show-batteries=false performance-smooth-graphs=true; do
     grep -qx "io.missioncenter.MissionCenter ${kv%=*} ${kv#*=}" <<<"$mc_now" ||
       step "$mc set io.missioncenter.MissionCenter ${kv%=*} ${kv#*=}"
