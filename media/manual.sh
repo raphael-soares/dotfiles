@@ -20,3 +20,9 @@ if [[ ! -f $HOME/.config/stremio-enhanced/plugins/arr-pick.plugin.js ]]; then
 fi
 # Radarr and Sonarr web pages stay reachable from the other machine's browser.
 need_firewall --add-port=7878/tcp --add-port=8990/tcp
+# seedfast replaced qBittorrent: its torrents move over by hand, once, before the package goes.
+if [[ -d $HOME/.local/share/qBittorrent/BT_backup ]]; then
+  note "quit qBittorrent, then in seedfast: Settings > Import (reads ~/.local/share/qBittorrent/BT_backup)"
+  note "once every torrent shows in seedfast: rm -r ~/.config/qBittorrent ~/.local/share/qBittorrent"
+fi
+if [[ $DISTRO == fedora ]] && rpm -q qbittorrent >/dev/null 2>&1; then step "sudo dnf remove qbittorrent"; fi

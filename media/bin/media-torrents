@@ -7,7 +7,7 @@ SLOW_4K_HOURS=${MEDIA_SLOW_4K_HOURS:-12}
 CATEGORIES='["Movies","Shows"]'
 TAGS=(library seeding-only stalled)
 
-# stdin: qBittorrent's torrents; $1: now in epoch seconds. Prints the hashes of downloads in the
+# stdin: seedfast's torrents; $1: now in epoch seconds. Prints the hashes of downloads in the
 # Radarr and Sonarr categories that moved no data for STALL_HOURS (queued ones are only waiting).
 stalled_torrents() {
   jq -r --argjson now "$1" --argjson secs $((STALL_HOURS * 3600)) --argjson c "$CATEGORIES" '.[]
@@ -27,7 +27,7 @@ tag() {
   [[ -z $want || ", $have, " == *", $want, "* ]] || qbt /torrents/addTags -d "hashes=$hash" --data-urlencode "tags=$want"
 }
 
-# drop <hash> <name> <why>: a download Radarr or Sonarr grabbed leaves the queue and qBittorrent
+# drop <hash> <name> <why>: a download Radarr or Sonarr grabbed leaves the queue and seedfast
 # without a blocklist entry or a new search, and the owner is told to pick another release.
 # One added by hand is not in a queue and fails, so it only gets the tag.
 drop() {
@@ -42,7 +42,7 @@ drop() {
   return 1
 }
 
-# stdin: qBittorrent's torrents; $1: Radarr's queue records; $2: now. Prints hash and name of 4K
+# stdin: seedfast's torrents; $1: Radarr's queue records; $2: now. Prints hash and name of 4K
 # downloads that ran 30 minutes and still expect more than SLOW_4K_HOURS.
 slow_4k() {
   jq -r --argjson q "$1" --argjson now "$2" --argjson secs $((SLOW_4K_HOURS * 3600)) '

@@ -2,7 +2,7 @@
 name: midia
 description: >
   Use para qualquer coisa do Netflix local do dono (Jellyfin, Radarr, Sonarr,
-  Bazarr, qBittorrent no PC fedora, plugin Arr Pick do Stremio): achar ou
+  Bazarr, seedfast no PC fedora, plugin Arr Pick do Stremio): achar ou
   adicionar filme, série ou anime; legendas e áudio; apagar; o que ele
   assistiu e recomendações; downloads parados; o que a pilha fez ou por que
   algo quebrou.
@@ -56,7 +56,7 @@ no `media.env`.
 - **Recomendar:** parta de `watched` (o gosto real) e de `search` para saber
   o que já tem. Proponha; quem baixa é o dono, pelo Stremio.
 - **Algo não apareceu ou quebrou:** `status`, depois `log`. Download parado há
-  6 h, ou 4K que levaria mais de 12 h, sai da fila e do qBittorrent sozinho
+  6 h, ou 4K que levaria mais de 12 h, sai da fila e do seedfast sozinho
   (`media-torrents`) e o dono recebe um aviso para escolher outra versão.
   Importação travada (`importPending`/`importBlocked`): `import`.
 - **Apagar:** é irreversível e só com confirmação explícita do dono para

@@ -1,0 +1,17 @@
+# The keys the repo owns; media-deploy lays them over the live config with
+# `seedfast config apply`. Everything else is changed in the app.
+[engine]
+download_dir = "~/Media/Downloads"
+listen_port = 9386
+upnp = false
+
+[adding]
+torrent_copy_dir = "~/Drive/Personal/Torrents"
+skip_patterns = ["*.scr", "*.lnk", "*.vbs", "*.pif", "*.cmd", "*.js", "*.jse", "*.wsf", "*.hta"]
+tracker_list_url = "https://ngosang.github.io/trackerslist/trackers_best.txt"
+
+[api]
+enabled = true
+bind = "0.0.0.0"
+port = 8080
+username = "media"

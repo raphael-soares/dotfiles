@@ -229,10 +229,10 @@ cmd_move() {
 cmd_undo() {
   (($# == 1)) || die "usage: triage undo <YYYY-MM-DD>"
   [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "date must be YYYY-MM-DD: $1"
-  local logfile=$LOG_DIR/$1.log ts from to rule
+  local logfile=$LOG_DIR/$1.log from to rule
   [[ -f $logfile ]] || die "no log for $1: $logfile"
   local restored="" skipped=""
-  while IFS=$'\t' read -r ts from to rule; do
+  while IFS=$'\t' read -r _ from to rule; do
     if [[ -e $from || -L $from ]]; then
       skipped+=$(printf '%s\t%s\t%s' "$from" "$to" "origin exists")$'\n'
     elif [[ ! -e $to ]]; then

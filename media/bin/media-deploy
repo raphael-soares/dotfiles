@@ -20,7 +20,7 @@ apply() {
 # plain file is what the compose stack reads.
 ensure_env() {
   mkdir -p "$CONF"
-  local tmp line key src=${XDG_STATE_HOME:-$HOME/.local/state}/secrets/media.env synced=0 generated=0
+  local tmp line key old src=${XDG_STATE_HOME:-$HOME/.local/state}/secrets/media.env synced=0 changed=0
   if [[ -f $src ]]; then
     install -m 600 "$src" "$ENV_FILE"
     synced=1
@@ -32,23 +32,32 @@ ensure_env() {
     [[ $line == *=* && $line != \#* ]] || continue
     grep -q "^${line%%=*}=" "$ENV_FILE" || printf '%s\n' "$line" >>"$ENV_FILE"
   done <"$REPO/media/media.env.example"
+  # The password seedfast took over from qBittorrent keeps its value under the new name.
+  old=$(env_get QBITTORRENT_WEBUI_PASSWORD)
   tmp=$(mktemp "$CONF/.media.env.XXXXXX")
   while IFS= read -r line || [[ -n $line ]]; do
     key=${line%%=*}
-    if [[ $line == "$key=" && $key =~ (APIKEY|API_KEY|WEBUI_PASSWORD)$ ]]; then
+    if [[ $key == QBITTORRENT_WEBUI_PASSWORD ]]; then
+      changed=1
+      continue
+    elif [[ $line == SEEDFAST_API_PASSWORD= && -n $old ]]; then
+      line=$key=$old
+      changed=1
+      log "carried QBITTORRENT_WEBUI_PASSWORD over to $key"
+    elif [[ $line == "$key=" && $key =~ (APIKEY|API_KEY|API_PASSWORD)$ ]]; then
       line=$key=$(openssl rand -hex 16)
-      generated=1
+      changed=1
       log "generated $key"
     fi
     printf '%s\n' "$line"
   done <"$ENV_FILE" >"$tmp"
-  ((generated)) || { rm "$tmp"; return 0; }
+  ((changed)) || { rm "$tmp"; return 0; }
   mv "$tmp" "$ENV_FILE"
   if ((synced)) && rbw unlocked >/dev/null 2>&1 && "$REPO/terminal/bin/secrets" put "env media" "$ENV_FILE" >/dev/null; then
     install -m 600 "$ENV_FILE" "$src"
     log "the vault item \"env media\" has the new keys"
   else
-    log "generated keys are only in $ENV_FILE: run secrets put \"env media\" $ENV_FILE"
+    log "new keys are only in $ENV_FILE: run secrets put \"env media\" $ENV_FILE"
   fi
 }
 
@@ -169,54 +178,66 @@ start_stack() {
   done
 }
 
-# Before the first start: the desktop app keeps its WebUI, which Radarr and Sonarr use, off without credentials.
-seed_qbittorrent() {
-  local conf=$HOME/.config/qBittorrent/qBittorrent.conf salt key
-  [[ -f $conf ]] && return
-  salt=$(openssl rand -base64 16)
-  key=$(openssl kdf -binary -keylen 64 -kdfopt digest:SHA512 -kdfopt "pass:$(env_get QBITTORRENT_WEBUI_PASSWORD)" \
-    -kdfopt "hexsalt:$(base64 -d <<<"$salt" | od -An -tx1 | tr -d ' \n')" -kdfopt iter:100000 PBKDF2 | base64 -w0)
-  install -D -m 600 "$REPO/media/qbittorrent/qBittorrent.conf.seed" "$conf"
-  printf 'WebUI\\Password_PBKDF2="@ByteArray(%s:%s)"\n' "$salt" "$key" >>"$conf"
-  log "created $conf"
-}
+toml_json() { python3 -c 'import json, sys, tomllib; json.dump(tomllib.load(open(sys.argv[1], "rb")), sys.stdout)' "$1"; }
 
-configure_qbittorrent() {
-  local want have name path hashes prefs
-  if ! qbt /app/version -o /dev/null 2>/dev/null; then
+# seedfast saves by renaming a new file over config.toml, which would replace a link, so the repo's
+# keys go through `seedfast config apply`. The keyring cannot be read back: a login is what tells
+# whether the API password is the one in media.env.
+configure_seedfast() {
+  local want have name path version i live=$HOME/.config/seedfast/config.toml tmp=$CONF/.seedfast.toml
+  version=$(flatpak info "$SEEDFAST_APP" 2>/dev/null | sed -n 's/^ *Version: //p')
+  if [[ -z $version || $(printf '%s\n' 0.2 "$version" | sort -V | head -n1) != 0.2 ]]; then
+    echo "media: seedfast 0.2 or newer is needed (found ${version:-none}), see '${REPO/#"$HOME"/\~}/.dotter/missing.sh media'" >&2
+    return 1
+  fi
+  if ! seedfast list >/dev/null 2>&1; then
     if ((CHECK)) || [[ -z ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then
-      echo "media: qBittorrent is not running, its settings apply on the next deploy" >&2
+      echo "media: seedfast is not running, its settings apply on the next deploy" >&2
       return
     fi
-    setsid -f qbittorrent --no-splash >/dev/null 2>&1
+    setsid -f flatpak run "$SEEDFAST_APP" --start-hidden >/dev/null 2>&1
+    for i in {1..30}; do
+      seedfast list >/dev/null 2>&1 && break
+      sleep 1
+    done
   fi
-  wait_http "$QBT/app/version"
-  prefs=$(expand_home "$REPO/media/qbittorrent/preferences.json")
-  if [[ $(qbt /app/preferences | jq -cS --argjson w "$prefs" 'with_entries(select(.key as $k | $w | has($k)))') != \
-    "$(jq -cS 'del(.web_ui_password)' <<<"$prefs")" ]] && apply "qbittorrent preferences"; then
-    qbt /app/setPreferences --data-urlencode "json=$(jq -c --arg p "$(env_get QBITTORRENT_WEBUI_PASSWORD)" \
-      '.web_ui_password = $p' <<<"$prefs")"
-    log "qbittorrent preferences applied"
+  # The Flatpak reads the home, not /tmp.
+  sed "s|\"~/|\"$HOME/|" "$REPO/media/seedfast/config.toml" >"$tmp"
+  want=$(toml_json "$tmp")
+  have='{}'
+  [[ ! -f $live ]] || have=$(toml_json "$live")
+  if [[ $(jq -n --argjson w "$want" --argjson h "$have" '$h * $w == $h') != true ]] && apply "seedfast settings"; then
+    seedfast config apply "$tmp"
+    log "seedfast settings applied"
+    for i in {1..30}; do
+      curl -s -o /dev/null "$QBT/app/version" && break
+      sleep 1
+    done
   fi
-  want=$(expand_home "$REPO/media/qbittorrent/categories.json")
+  rm -f "$tmp"
+  if ! qbt_login; then
+    apply "seedfast api password" || return 0
+    env_get SEEDFAST_API_PASSWORD | seedfast api-password
+    qbt_login
+    log "seedfast api password set"
+  fi
+  want=$(expand_home "$REPO/media/seedfast/categories.json")
   have=$(qbt /torrents/categories | jq 'map_values(.savePath)')
   while IFS=$'\t' read -r name path; do
     if ! jq -e --arg n "$name" 'has($n)' <<<"$have" >/dev/null; then
-      apply "qbittorrent category $name missing" || continue
-      qbt /torrents/createCategory --data-urlencode "category=$name" --data-urlencode "savePath=$path"
-      log "qbittorrent category $name created"
+      apply "seedfast category $name missing" || continue
+      qbt /torrents/createCategory --data-urlencode "category=$name" --data-urlencode "savePath=$path" >/dev/null
+      log "seedfast category $name created"
     elif [[ $(jq -r --arg n "$name" '.[$n]' <<<"$have") != "$path" ]]; then
-      apply "qbittorrent category $name path" || continue
+      apply "seedfast category $name path" || continue
       qbt /torrents/editCategory --data-urlencode "category=$name" --data-urlencode "savePath=$path"
-      log "qbittorrent category $name updated"
+      log "seedfast category $name updated"
     fi
   done < <(jq -r 'to_entries[] | [.key, .value] | @tsv' <<<"$want")
   while IFS= read -r name; do
-    apply "qbittorrent category $name not in the repo" || continue
-    hashes=$(qbt /torrents/info --get --data-urlencode "category=$name" | jq -r 'map(.hash) | join("|")')
-    [[ -z $hashes ]] || qbt /torrents/setAutoManagement -d "hashes=$hashes" -d enable=false
+    apply "seedfast category $name not in the repo" || continue
     qbt /torrents/removeCategories --data-urlencode "categories=$name"
-    log "qbittorrent category $name removed"
+    log "seedfast category $name removed"
   # Removing a parent drops its subcategories and their torrents' category, so parents of a
   # wanted subcategory (Games for Games/PC) stay.
   done < <(jq -r --argjson w "$want" '($w | keys) as $k | keys - $k | .[]
@@ -317,9 +338,16 @@ configure_jellyfin() {
 # (configarr creates it) so a release picked in Stremio is never refused for its quality.
 # Runs before configarr, which deletes the old profiles only once no title uses them.
 configure_arrs() {
-  local app port kind cfg manual ids
+  local app port kind cfg manual ids client
   for port in 7878 8990; do wait_http "http://127.0.0.1:$port/ping"; done
   for app in radarr sonarr; do
+    # Configarr matches download clients by name and never deletes one: the client qBittorrent
+    # left is renamed here, keeping its id and the downloads it tracks.
+    client=$(api "$app" GET /downloadclient | jq -c '.[] | select(.name == "qBittorrent")')
+    if [[ -n $client ]] && apply "$app download client named qBittorrent"; then
+      api "$app" PUT "/downloadclient/$(jq .id <<<"$client")?forceSave=true" -d "$(jq -c '.name = "seedfast"' <<<"$client")" >/dev/null
+      log "$app download client renamed to seedfast"
+    fi
     cfg=$(api "$app" GET /config/indexer)
     if [[ $(jq .rssSyncInterval <<<"$cfg") != 0 ]] && apply "$app rss sync"; then
       api "$app" PUT "/config/indexer/$(jq .id <<<"$cfg")" -d "$(jq -c '.rssSyncInterval = 0' <<<"$cfg")" >/dev/null
@@ -357,21 +385,22 @@ run_configarr() {
 }
 
 set_magnet_default() {
-  local app=org.qbittorrent.qBittorrent.desktop
-  [[ $(xdg-mime query default x-scheme-handler/magnet) == "$app" ]] && return
-  xdg-mime default "$app" x-scheme-handler/magnet
-  log "magnet links open qBittorrent"
+  local app=$SEEDFAST_APP.desktop type
+  for type in x-scheme-handler/magnet application/x-bittorrent; do
+    [[ $(xdg-mime query default "$type") == "$app" ]] && continue
+    xdg-mime default "$app" "$type"
+    log "$type opens seedfast"
+  done
 }
 
 main() {
   link_files
   ensure_env
   ensure_dirs
-  seed_qbittorrent
   render_bazarr
   ensure_whisper_model
   start_stack
-  configure_qbittorrent
+  configure_seedfast
   configure_bazarr
   configure_arrs
   run_configarr
@@ -384,7 +413,7 @@ check() {
   local problems
   link_files
   start_stack
-  configure_qbittorrent
+  configure_seedfast
   render_bazarr
   configure_bazarr
   configure_arrs

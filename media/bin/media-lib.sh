@@ -5,6 +5,8 @@
 ENV_FILE=${MEDIA_ENV:-$HOME/.config/media/media.env}
 STATE=${MEDIA_STATE:-$HOME/.local/share/media}
 QBT=http://127.0.0.1:8080/api/v2
+QBT_COOKIE=${XDG_RUNTIME_DIR:-/tmp}/media-seedfast.cookie
+SEEDFAST_APP=io.github.raphael_soares.seedfast
 JF_PLUGINS=("Intro Skipper" "Jellyfin Enhanced" "File Transformation" "Plugin Pages")
 JF_ENHANCED=f69e946a4b3c4e9a8f0a8d7c1b2c4d9b
 JF=http://127.0.0.1:8096
@@ -61,8 +63,24 @@ api() {
   curl -fsS -X "$method" -H "$auth" -H "Content-Type: ${API_TYPE:-application/json}" "$@" "$url$path"
 }
 
-# The WebUI skips auth for localhost (bypass_local_auth in preferences.json).
-qbt() { local path=$1; shift; curl -fsS "$@" "$QBT$path"; }
+seedfast() { flatpak run --command=seedfast "$SEEDFAST_APP" "$@"; }
+
+# seedfast serves qBittorrent's API paths and wants a session even from localhost.
+qbt_login() {
+  [[ $(umask 077 && curl -fsS -c "$QBT_COOKIE" --data-urlencode username=media \
+    --data-urlencode "password=$(env_get SEEDFAST_API_PASSWORD)" "$QBT/auth/login" 2>/dev/null) == Ok. ]]
+}
+
+# qbt <path> [curl args...]: signs in on first use. A failed call is repeated once, after a new
+# login when the app no longer knows the session (403).
+qbt() {
+  local path=$1
+  shift
+  [[ -s $QBT_COOKIE ]] || qbt_login || return
+  curl -fsS -b "$QBT_COOKIE" "$@" "$QBT$path" 2>/dev/null && return
+  [[ $(curl -s -o /dev/null -w '%{http_code}' -b "$QBT_COOKIE" "$QBT/app/version") != 403 ]] || qbt_login || return
+  curl -fsS -b "$QBT_COOKIE" "$@" "$QBT$path"
+}
 
 # Repo JSON keeps paths as ~/...; this expands them for the running user.
 expand_home() { jq --arg h "$HOME" 'walk(if type == "string" and startswith("~/") then $h + .[1:] else . end)' "$@"; }
@@ -93,8 +111,8 @@ health() {
   curl -fsS -H "X-API-KEY: $(env_get BAZARR_API_KEY)" http://127.0.0.1:6767/api/providers 2>/dev/null |
     jq -r '.data[] | select(.status != "Good") | "bazarr: \(.name) is paused (\(.status), retry \(.retry))"' ||
     echo "bazarr: not answering"
-  qbt /transfer/info 2>/dev/null | jq -r 'select(.connection_status != "connected") | "qbittorrent: \(.connection_status)"' ||
-    echo "qbittorrent: not answering"
+  qbt /transfer/info 2>/dev/null | jq -r 'select(.connection_status != "connected") | "seedfast: \(.connection_status)"' ||
+    echo "seedfast: not answering"
   systemctl --user list-units --failed --plain --no-legend 'media-*' configarr.service |
     awk '{print "systemd: " $1 " failed"}'
   compose ps -a --format '{{.Service}} {{.State}}' 2>/dev/null | awk '$2 != "running" {print "docker: " $1 " is " $2}' ||

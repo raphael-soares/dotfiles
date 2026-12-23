@@ -211,9 +211,9 @@ Rules:
   libadwaita held up: all of them fork KvLibadwaita, and each one broke
   something (fields invisible on cards, clipped combos, a light background in
   dark mode).
-- **qBittorrent** follows the Qt style and the system icons, like the other
-  Qt apps. A libadwaita theme for it lives in a separate repo and is not
-  deployed from here yet.
+- **seedfast** reads the palette from `~/.config/seedfast/themes/noctalia.json`,
+  rendered by the user template in `hyprland/noctalia/templates/seedfast` (copied
+  from `contrib/noctalia` in its repo) and reloaded with `reload-themes`.
 - **Shell glyphs** (Noctalia bar and panels): embedded Tabler font. The config
   chooses which glyph goes where (`launcher_icon`, `glyph` of the session
   actions), but the set does not change: Noctalia only loads the package's

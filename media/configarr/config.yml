@@ -62,7 +62,7 @@ radarr:
     download_clients:
       update_password: true
       data:
-        - name: qBittorrent
+        - name: seedfast
           type: qbittorrent
           enable: true
           remove_completed_downloads: false
@@ -70,7 +70,7 @@ radarr:
           fields:
             host: host.docker.internal
             username: media
-            password: !env QBITTORRENT_WEBUI_PASSWORD
+            password: !env SEEDFAST_API_PASSWORD
             port: 8080
             movie_category: Movies
       config:
@@ -145,7 +145,7 @@ sonarr:
     download_clients:
       update_password: true
       data:
-        - name: qBittorrent
+        - name: seedfast
           type: qbittorrent
           enable: true
           remove_completed_downloads: false
@@ -153,7 +153,7 @@ sonarr:
           fields:
             host: host.docker.internal
             username: media
-            password: !env QBITTORRENT_WEBUI_PASSWORD
+            password: !env SEEDFAST_API_PASSWORD
             port: 8080
             tv_category: Shows
       config:

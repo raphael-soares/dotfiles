@@ -21,7 +21,7 @@ env_file=$HOME/.config/media/media.env
 
 ensure_env
 [[ $(stat -c %a "$env_file") == 600 ]] || fail "env file is not mode 600"
-for k in RADARR__AUTH__APIKEY SONARR__AUTH__APIKEY PROWLARR__AUTH__APIKEY BAZARR_API_KEY QBITTORRENT_WEBUI_PASSWORD; do
+for k in RADARR__AUTH__APIKEY SONARR__AUTH__APIKEY PROWLARR__AUTH__APIKEY BAZARR_API_KEY SEEDFAST_API_PASSWORD; do
   grep -Eq "^$k=[0-9a-f]{32}$" "$env_file" || fail "$k is not a 32 hex key"
 done
 grep -qx 'OPENSUBTITLESCOM_USERNAME=' "$env_file" || fail "empty non-key value was filled"
@@ -35,9 +35,13 @@ sed -i 's/^RADARR__AUTH__APIKEY=.*/RADARR__AUTH__APIKEY=abc/' "$env_file"
 ensure_env
 grep -qx 'RADARR__AUTH__APIKEY=abc' "$env_file" || fail "pre-filled key was overwritten"
 
-sed -i '/^QBITTORRENT_WEBUI_PASSWORD=/d' "$env_file"
+sed -i '/^SEEDFAST_API_PASSWORD=/d' "$env_file"
 ensure_env
-grep -Eq '^QBITTORRENT_WEBUI_PASSWORD=[0-9a-f]{32}$' "$env_file" || fail "key added to the example did not reach an existing env file"
+grep -Eq '^SEEDFAST_API_PASSWORD=[0-9a-f]{32}$' "$env_file" || fail "key added to the example did not reach an existing env file"
+sed -i 's/^SEEDFAST_API_PASSWORD=.*/QBITTORRENT_WEBUI_PASSWORD=fromqbittorrent/' "$env_file"
+ensure_env
+grep -qx 'SEEDFAST_API_PASSWORD=fromqbittorrent' "$env_file" || fail "the qBittorrent password was not carried over to seedfast"
+! grep -q '^QBITTORRENT_WEBUI_PASSWORD=' "$env_file" || fail "the qBittorrent password key stayed in the env file"
 
 vault_copy=$HOME/.local/state/secrets/media.env
 mkdir -p "${vault_copy%/*}"
@@ -59,7 +63,7 @@ if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
   MEDIA_UID=1000 MEDIA_GID=1000 MEDIA_RENDER_GID=105 MEDIA_VIDEO_GID=39 \
     docker compose -f "$REPO/media/compose.yaml" --profile manual config -q || fail "compose.yaml is not valid"
   MEDIA_UID=1000 MEDIA_GID=1000 MEDIA_RENDER_GID=105 MEDIA_VIDEO_GID=39 \
-    RADARR__AUTH__APIKEY=x SONARR__AUTH__APIKEY=x PROWLARR__AUTH__APIKEY=x QBITTORRENT_WEBUI_PASSWORD=x JELLYFIN_TOKEN=x \
+    RADARR__AUTH__APIKEY=x SONARR__AUTH__APIKEY=x PROWLARR__AUTH__APIKEY=x SEEDFAST_API_PASSWORD=x JELLYFIN_TOKEN=x \
     docker compose -f "$REPO/media/compose.yaml" --profile manual config --format json |
     jq -e '.services | map_values([(.environment // {}) | keys[] | select(test("APIKEY$|PASSWORD|TOKEN"))])
       | .jellyfin == [] and .bazarr == [] and .flaresolverr == [] and .radarr == ["RADARR__AUTH__APIKEY"]
@@ -79,15 +83,6 @@ PATH=$T/bin:$PATH bash -c 'MEDIA_DEPLOY_LIB=1 source "$1" "$2" && render_bazarr'
 bazarr_conf=$HOME/.local/share/media/bazarr/config/config.yaml
 grep -qx "  apikey: $(sed -n 's/^BAZARR_API_KEY=//p' "$env_file")" "$bazarr_conf" || fail "bazarr config lacks the Bazarr API key"
 [[ $(stat -c %a "$bazarr_conf") == 600 ]] || fail "bazarr config is not mode 600"
-
-seed_qbittorrent >/dev/null
-python3 - "$HOME/.config/qBittorrent/qBittorrent.conf" "$(sed -n 's/^QBITTORRENT_WEBUI_PASSWORD=//p' "$env_file")" <<'PY' ||
-import base64, hashlib, re, sys
-m = re.search(r'^WebUI\\Password_PBKDF2="@ByteArray\(([^:]+):([^)]+)\)"$', open(sys.argv[1]).read(), re.M)
-salt, key = map(base64.b64decode, m.groups())
-sys.exit(hashlib.pbkdf2_hmac("sha512", sys.argv[2].encode(), salt, 100000) != key)
-PY
-  fail "seeded qBittorrent WebUI password does not match the env file"
 
 link_files 2>/dev/null
 [[ $(readlink "$HOME/.local/bin/media-failure") == "$REPO/media/bin/media-failure" ]] || fail "a media/bin script was not linked"
@@ -137,6 +132,7 @@ fake_arr() {
     local old=3 rss=30
     ((ARR_DONE)) && old=9 rss=0
     case "$2 $3" in
+      "GET /downloadclient") if ((ARR_DONE)); then echo '[{"id":4,"name":"seedfast"}]'; else echo '[{"id":4,"name":"qBittorrent","fields":[]}]'; fi ;;
       "GET /config/indexer") echo "{\"id\":1,\"rssSyncInterval\":$rss}" ;;
       "GET /qualityprofile") echo '[{"id":3,"name":"Old"},{"id":9,"name":"Manual"}]' ;;
       "GET /movie" | "GET /series" | "GET /collection") echo "[{\"id\":1,\"qualityProfileId\":$old},{\"id\":2,\"qualityProfileId\":9}]" ;;
@@ -147,7 +143,9 @@ fake_arr() {
 (fake_arr && ARR_DONE=0 && configure_arrs) 2>/dev/null
 for want in 'radarr /config/indexer/1 {"id":1,"rssSyncInterval":0}' 'sonarr /config/indexer/1 {"id":1,"rssSyncInterval":0}' \
   'radarr /movie/editor {"movieIds": [1], "qualityProfileId": 9}' 'sonarr /series/editor {"seriesIds": [1], "qualityProfileId": 9}' \
-  'radarr /collection {"collectionIds": [1], "qualityProfileId": 9}'; do
+  'radarr /collection {"collectionIds": [1], "qualityProfileId": 9}' \
+  'radarr /downloadclient/4?forceSave=true {"id":4,"name":"seedfast","fields":[]}' \
+  'sonarr /downloadclient/4?forceSave=true {"id":4,"name":"seedfast","fields":[]}'; do
   grep -qxF "$want" "$T/arr" || fail "configure_arrs did not send: $want"
 done
 rm "$T/arr"

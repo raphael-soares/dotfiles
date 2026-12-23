@@ -34,9 +34,9 @@ check prowlarr http://127.0.0.1:9696/ping
 check bazarr http://127.0.0.1:6767/
 check whisper http://127.0.0.1:9000/docs
 
-if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] && ! pgrep -u "$USER" -x qbittorrent >/dev/null; then
-  log "qBittorrent was closed, starting it in the tray"
-  systemd-run --user --collect --quiet qbittorrent --no-splash
+if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] && ! pgrep -u "$USER" -x seedfast-gui >/dev/null; then
+  log "seedfast was closed, starting it in the tray"
+  systemd-run --user --collect --quiet flatpak run "$SEEDFAST_APP" --start-hidden
 fi
 
 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/media-unstick" || log "media-unstick failed"
