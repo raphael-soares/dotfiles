@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+'use strict'
+
+const { execFile, execFileSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const USAGE = 'usage: ui-check edit <file> | ui-check types <file>...'
+const MAX_LISTED = 20
+
+const ESLINT_EXT = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte', '.astro'])
+const STYLELINT_EXT = new Set(['.css', '.scss', '.vue', '.svelte'])
+const BYPASS_EXT = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte'])
+const DASH_EXT = new Set(['.tsx', '.jsx', '.vue', '.svelte', '.astro', '.html', '.qml'])
+
+const LINTERS = {
+  eslint: {
+    bin: 'eslint',
+    label: 'ESLint',
+    exts: ESLINT_EXT,
+    config: /^(eslint\.config\.(js|mjs|cjs|ts|mts|cts)|\.eslintrc(\.(js|cjs|json|yaml|yml))?)$/,
+    args: (file) => ['--format', 'json', '--no-warn-ignored', file],
+    parse: (json) =>
+      json.flatMap((entry) =>
+        entry.messages.map((m) => ({ line: m.line ?? 1, rule: m.ruleId ?? 'eslint', message: m.message, always: !!m.fatal })),
+      ),
+  },
+  stylelint: {
+    bin: 'stylelint',
+    label: 'stylelint',
+    exts: STYLELINT_EXT,
+    config: /^(stylelint\.config\.(js|mjs|cjs|ts|mts|cts)|\.stylelintrc(\..+)?)$/,
+    args: (file) => ['--formatter', 'json', file],
+    parse: (json) =>
+      json.flatMap((entry) =>
+        entry.warnings.map((w) => ({ line: w.line ?? 1, rule: w.rule, message: w.text.replace(` (${w.rule})`, '') })),
+      ),
+  },
+}
+
+const BYPASS_RULES = [
+  {
+    pattern: /eslint-disable(?:-next-line|-line)?\b(?![^\n]*\s--\s\S)/,
+    message: 'fix the problem, or write after " -- " why the rule does not apply',
+  },
+  { pattern: /@ts-(?:ignore|nocheck)\b/, message: 'fix the type, or use @ts-expect-error with the reason' },
+]
+const DASH = /[\p{L}\p{N}][^\S\n]*[\u2013\u2014][^\S\n]*[\p{L}\p{N}]/u
+const DASH_MESSAGE = 'use a comma, a colon, parentheses or two sentences'
+
+const INSTALL_BY_LOCKFILE = [
+  ['pnpm-lock.yaml', 'pnpm install'],
+  ['yarn.lock', 'yarn install'],
+  ['bun.lock', 'bun install'],
+  ['bun.lockb', 'bun install'],
+  ['package-lock.json', 'npm ci'],
+]
+
+function gitRoot(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return null
+  }
+}
+
+// Directories from `dir` up to `root`, both included.
+function upTo(dir, root) {
+  const dirs = [dir]
+  while (dir !== root && path.dirname(dir) !== dir) dirs.push((dir = path.dirname(dir)))
+  return dirs
+}
+
+function nearest(dirs, test) {
+  return dirs.find((dir) => {
+    try {
+      return fs.readdirSync(dir).some(test)
+    } catch {
+      return false
+    }
+  })
+}
+
+// Line numbers added or changed against HEAD; null means every line (untracked or no HEAD yet).
+function writtenLines(root, file) {
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  try {
+    git('ls-files', '--error-unmatch', '--', file)
+    const diff = git('diff', '-U0', '--no-color', '--no-ext-diff', 'HEAD', '--', file)
+    const lines = new Set()
+    for (const [, start, count = '1'] of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm))
+      for (let i = 0; i < Number(count); i++) lines.add(Number(start) + i)
+    return lines
+  } catch {
+    return null
+  }
+}
+
+function run(bin, args, cwd, timeout) {
+  return new Promise((resolve) => {
+    execFile(bin, args, { cwd, timeout, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' }, (error, stdout, stderr) =>
+      resolve({ stdout, stderr, timedOut: !!error?.killed, code: error ? error.code : 0 }),
+    )
+  })
+}
+
+const firstLine = (...texts) =>
+  texts
+    .flatMap((t) => (t ?? '').split('\n'))
+    .map((l) => l.trim())
+    .find(Boolean)
+
+async function lint(linter, file, gitDir) {
+  const lintRoot = nearest(upTo(path.dirname(file), gitDir), (name) => linter.config.test(name))
+  if (!lintRoot) return { problems: [], notes: [] }
+  const bin = upTo(lintRoot, gitDir)
+    .map((dir) => path.join(dir, 'node_modules', '.bin', linter.bin))
+    .find((candidate) => fs.existsSync(candidate))
+  if (!bin) {
+    const lockDir = nearest(upTo(lintRoot, gitDir), (name) => INSTALL_BY_LOCKFILE.some(([lock]) => lock === name))
+    const names = lockDir ? fs.readdirSync(lockDir) : []
+    const install = INSTALL_BY_LOCKFILE.find(([lock]) => names.includes(lock))?.[1] ?? 'npm install'
+    return { problems: [], notes: [`ui-check: ${linter.label} is not installed in ${lintRoot}: run ${install}`] }
+  }
+  const timeout = Number(process.env.UI_CHECK_EDIT_TIMEOUT_MS) || 30000
+  const result = await run(bin, linter.args(file), lintRoot, timeout)
+  if (result.timedOut)
+    return { problems: [], notes: [`ui-check: ${linter.label} timed out after ${timeout / 1000} s in ${lintRoot}`] }
+  for (const output of [result.stdout, result.stderr]) {
+    try {
+      return { problems: linter.parse(JSON.parse(output)), notes: [] }
+    } catch {}
+  }
+  const reason = firstLine(result.stderr, result.stdout) ?? `exit code ${result.code}`
+  return { problems: [], notes: [`ui-check: ${linter.label} failed to run in ${lintRoot}: ${reason}`] }
+}
+
+function globalProblems(ext, text, written) {
+  const problems = []
+  text.split('\n').forEach((content, i) => {
+    const line = i + 1
+    if (written && !written.has(line)) return
+    if (BYPASS_EXT.has(ext))
+      for (const rule of BYPASS_RULES)
+        if (rule.pattern.test(content)) {
+          problems.push({ line, rule: 'ui-check/lint-bypass', message: rule.message })
+          break
+        }
+    if (DASH_EXT.has(ext) && DASH.test(content)) problems.push({ line, rule: 'ui-check/dash', message: DASH_MESSAGE })
+  })
+  return problems
+}
+
+function report(heading, problems, hidden = 0) {
+  if (!problems.length) return []
+  problems.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line)
+  const out = [heading, ...problems.slice(0, MAX_LISTED).map((p) => `${p.path}:${p.line} ${p.rule}: ${oneLine(p.message)}`)]
+  if (problems.length > MAX_LISTED) out.push(`${problems.length - MAX_LISTED} more problem(s) not shown`)
+  if (hidden) out.push(`${hidden} more problem(s) on lines you did not write`)
+  return out
+}
+
+const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ').trim()
+
+async function edit(arg) {
+  const file = path.resolve(arg)
+  if (!fs.existsSync(file)) return ''
+  const real = fs.realpathSync(file)
+  const root = gitRoot(path.dirname(real))
+  if (!root) return ''
+  const ext = path.extname(real).toLowerCase()
+  const written = writtenLines(root, real)
+  if (written?.size === 0) return ''
+  const text = fs.readFileSync(real, 'utf8')
+  const linters = Object.values(LINTERS).filter((l) => l.exts.has(ext))
+  const results = await Promise.all(linters.map((l) => lint(l, real, root)))
+  const found = results.flatMap((r) => r.problems)
+  const rel = path.relative(root, real)
+  const listed = [
+    ...found.filter((p) => p.always || !written || written.has(p.line)),
+    ...globalProblems(ext, text, written),
+  ].map((p) => ({ ...p, path: rel }))
+  const hidden = found.filter((p) => !p.always && written && !written.has(p.line)).length
+  const lines = [
+    ...results.flatMap((r) => r.notes),
+    ...report(`ui-check: ${rel}: ${listed.length} problem(s) on lines you wrote`, listed, hidden),
+  ]
+  return lines.length ? `${lines.join('\n')}\n` : ''
+}
+
+async function main(argv) {
+  const [command, ...args] = argv
+  if (command === 'edit' && args.length === 1) return process.stdout.write(await edit(args[0]))
+  process.stderr.write(`${USAGE}\n`)
+  process.exitCode = 2
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  process.stderr.write(`ui-check: ${error.stack ?? error}\n`)
+  process.exitCode = 1
+})
