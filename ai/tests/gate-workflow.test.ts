@@ -113,7 +113,16 @@ test("rule 4: passes -R and uses the current branch PR when there is no number",
   const calls: string[] = [];
   const sh = fake({ "gh pr view": pr("dev", green) }, calls);
   assert.equal(decide("gh pr merge -R TEAjudo/api --merge", "/repo", sh), undefined);
-  assert.ok(calls.includes("gh pr view -R TEAjudo/api --json url,baseRefName,statusCheckRollup"));
+  assert.ok(calls.includes("gh pr view -R TEAjudo/api --json url,baseRefName,statusCheckRollup,labels"));
+});
+
+test("rule 4: a PR labelled owner-review is blocked, other labels pass", () => {
+  const labelled = (name: string) => ({
+    "gh pr view 7 --json": pr("dev", green, { labels: [{ name }] }),
+    "gh api repos/TEAjudo/api/contents/workflow.json": workflow("main"),
+  });
+  assert.match(run("gh pr merge 7 --merge", labelled("owner-review")) ?? "", /owner-review/);
+  assert.equal(run("gh pr merge 7 --merge", labelled("revisar-dono")), undefined);
 });
 
 test("rule 6: gh run watch and gh pr checks --watch", () => {
