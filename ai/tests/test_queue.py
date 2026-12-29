@@ -185,6 +185,56 @@ class SessionAndPrompts(unittest.TestCase):
         self.assertIn("replied", queue.waiting_on(["me"], "me", [], [{"body": "go"}]))
         self.assertIn("CI", queue.waiting_on([], "me", [pr("OPEN")], []))
 
+TABLE = "## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n| A2.1 | lock on | clinic schedules | refused |\n"
+
+
+class Scenarios(unittest.TestCase):
+    def test_rows_from_table(self):
+        rows, reason = queue.scenarios_of("## Problema\nx\n\n" + TABLE + "\n## Risco\nnenhum\n")
+        self.assertIsNone(reason)
+        self.assertEqual(rows, [queue.Row("A2.1", None, "lock on", "clinic schedules", "refused")])
+
+    def test_crlf_body_gives_same_rows(self):
+        self.assertEqual(queue.scenarios_of(TABLE.replace("\n", "\r\n")), queue.scenarios_of(TABLE))
+
+    def test_escaped_pipe_alignment_and_missing_trailing_pipe(self):
+        body = "## Scenarios\n| id | given | when | then\n|:---|---|---:|---|\n| A1.1 | a \\| b | x | y\n"
+        rows, reason = queue.scenarios_of(body)
+        self.assertIsNone(reason)
+        self.assertEqual(rows[0].given, "a | b")
+        self.assertEqual(rows[0].then, "y")
+
+    def test_no_behaviour_change(self):
+        self.assertEqual(queue.scenarios_of("## Scenarios\nNo behaviour change: copy rename\n"), ([], None))
+
+    def test_reasons(self):
+        for body, fragment in [
+            ("## Problema\nx", "## Scenarios"),
+            ("## Scenarios\nNo behaviour change:\n", "reason"),
+            ("## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n", "no rows"),
+            ("## Scenarios\n| id | when | then |\n|---|---|---|\n| A1.1 | x | y |\n", "given"),
+            ("## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n| 1 | a | b | c |\n", "A<line>.<k>"),
+            (TABLE + "| A2.1 | a | b | c |\n", "A2.1"),
+        ]:
+            self.assertIn(fragment, queue.scenarios_of(body)[1])
+
+    def test_repo_column(self):
+        body = "## Scenarios\n| id | repo | given | when | then |\n|---|---|---|---|---|\n| A1.1 | api | a | b | c |\n| A1.2 | frontend | a | b | c |\n"
+        rows, _ = queue.scenarios_of(body)
+        self.assertEqual([r.id for r in queue.repo_rows(rows, "api")], ["A1.1"])
+        self.assertIsNone(queue.scenarios_repo_reason(rows, ["api", "frontend"]))
+        self.assertIn("backend", queue.scenarios_repo_reason([queue.Row("A1.1", "backend", "a", "b", "c")], ["api"]))
+        self.assertIn("repo", queue.scenarios_repo_reason(queue.scenarios_of(TABLE)[0], ["api", "frontend"]))
+
+
+class Mutants(unittest.TestCase):
+    def test_mutants(self):
+        self.assertEqual(queue.mutants_of("## Semantic mutants\n- M1: counts one clinic\n- M2: x\n"), (["M1", "M2"], None))
+        self.assertEqual(queue.mutants_of("no section"), ([], None))
+        self.assertIn("M<k>", queue.mutants_of("## Semantic mutants\n\n")[1])
+        self.assertIn("3", queue.mutants_of("## Semantic mutants\n" + "".join(f"- M{i}: x\n" for i in range(1, 5)))[1])
+
+
 
 if __name__ == "__main__":
     unittest.main()

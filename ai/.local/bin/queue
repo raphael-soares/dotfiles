@@ -93,6 +93,115 @@ def invalid_repos_reason(names, repos):
     return None
 
 
+@dataclass(frozen=True)
+class Row:
+    id: str
+    repo: str | None
+    given: str
+    when: str
+    then: str
+
+
+SCENARIOS, MUTANTS = "Scenarios", "Semantic mutants"
+NO_BEHAVIOUR = "No behaviour change:"
+ROW_ID = re.compile(r"^A\d+\.\d+$")
+MUTANT_LINE = re.compile(r"^\s*[-*]\s*(M\d+)\s*:\s*\S")
+MUTANTS_MAX = 3
+
+
+def section(body, heading):
+    lines = (body or "").replace("\r\n", "\n").split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() == f"## {heading}":
+            rest = []
+            for other in lines[i + 1:]:
+                if other.startswith("## "):
+                    break
+                rest.append(other)
+            return "\n".join(rest)
+    return None
+
+
+def table_cells(line):
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|") and not line.endswith("\\|"):
+        line = line[:-1]
+    return [" ".join(c.replace("\\|", "|").split()) for c in re.split(r"(?<!\\)\|", line)]
+
+
+def parse_table(text):
+    lines = [l for l in (text or "").replace("\r\n", "\n").split("\n") if l.strip().startswith("|")]
+    if not lines:
+        return None
+    header = [c.lower() for c in table_cells(lines[0])]
+    missing = [c for c in ("id", "given", "when", "then") if c not in header]
+    if missing:
+        raise ValueError(f"the scenario table has no column {', '.join(missing)} (columns: id | given | when | then, optional repo)")
+    rows = []
+    for line in lines[1:]:
+        cells = table_cells(line)
+        if all(re.fullmatch(r":?-+:?", c) for c in cells if c):
+            continue
+        cells += [""] * (len(header) - len(cells))
+        get = lambda name: cells[header.index(name)] if name in header else None
+        rows.append(Row(get("id"), get("repo") or None, get("given"), get("when"), get("then")))
+    return rows
+
+
+def scenarios_of(body):
+    text = section(body, SCENARIOS)
+    if text is None:
+        return [], f"the issue has no `## {SCENARIOS}` section: add the approved table, or `{NO_BEHAVIOUR} <reason>`"
+    first = next((l.strip() for l in text.split("\n") if l.strip()), "")
+    if first.startswith(NO_BEHAVIOUR):
+        if not first[len(NO_BEHAVIOUR):].strip():
+            return [], f"`{NO_BEHAVIOUR}` needs a reason after the colon"
+        return [], None
+    try:
+        rows = parse_table(text)
+    except ValueError as e:
+        return [], str(e)
+    if not rows:
+        return [], f"`## {SCENARIOS}` has no rows: add the approved table, or `{NO_BEHAVIOUR} <reason>`"
+    seen = set()
+    for row in rows:
+        if not ROW_ID.match(row.id):
+            return [], f"scenario id {row.id!r} is not in the form A<line>.<k>"
+        if row.id in seen:
+            return [], f"scenario id {row.id} appears twice"
+        seen.add(row.id)
+    return rows, None
+
+
+def repo_rows(rows, name):
+    return [r for r in rows if r.repo is None or r.repo == name]
+
+
+def scenarios_repo_reason(rows, names):
+    if len(names) > 1 and any(r.repo is None for r in rows):
+        return f"the issue touches {', '.join(names)}: the scenario table needs a `repo` column"
+    outside = sorted({r.repo for r in rows if r.repo is not None and r.repo not in names})
+    if outside:
+        return f"the scenario table names {', '.join(outside)}, which is not in `Repos:` ({', '.join(names)})"
+    return None
+
+
+def mutants_of(body):
+    text = section(body, MUTANTS)
+    if text is None:
+        return [], None
+    ids = [m.group(1) for m in (MUTANT_LINE.match(l) for l in text.split("\n")) if m]
+    if not ids:
+        return [], f"`## {MUTANTS}` has no line `- M<k>: <wrong behaviour>`"
+    if len(ids) > MUTANTS_MAX:
+        return [], f"`## {MUTANTS}` has {len(ids)} mutants; keep 1 to {MUTANTS_MAX}"
+    if len(set(ids)) != len(ids):
+        return [], f"`## {MUTANTS}` repeats a mutant id"
+    return ids, None
+
+
 def decide_ci(code, fixes_done, retries_done):
     if code == 0:
         return GREEN
@@ -484,6 +593,9 @@ class Queue:
         if not names and len(self.p.repos) == 1 and not self.p.workflow.get("repos"):
             names = list(self.p.repos)
         reason = invalid_repos_reason(names, self.p.repos)
+        if not reason:
+            rows, reason = scenarios_of(issue.get("body"))
+            reason = reason or scenarios_repo_reason(rows, names) or mutants_of(issue.get("body"))[1]
         if reason:
             self.hand_to_owner(issue, reason, remove_ready=not resumed)
             return
