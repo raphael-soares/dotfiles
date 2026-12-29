@@ -25,6 +25,8 @@ LABEL_IN_PROGRESS = "in-progress"
 MARKER_PREFIX = "<!-- queue:"
 MARKER_OWNER = "<!-- queue:owner -->"
 MARKER_QUESTION = "<!-- queue:question -->"
+LABEL_OWNER_REVIEW = "owner-review"
+STATE_DIR = Path.home() / ".local" / "state" / "queue"
 NEXT_SEARCH = f"is:open label:{LABEL_READY} -is:blocked"
 ISSUE_FIELDS = "number,title,milestone,body,assignees,comments"
 
@@ -200,6 +202,114 @@ def mutants_of(body):
     if len(set(ids)) != len(ids):
         return [], f"`## {MUTANTS}` repeats a mutant id"
     return ids, None
+
+
+def belongs_to(path, n):
+    return str(n) in re.findall(r"\d+", Path(path).name)
+
+
+def under(path, directory):
+    return path.startswith(directory.rstrip("/") + "/")
+
+
+def frozen_violations(n, directory, pr_paths, after_paths):
+    reasons = {}
+    for p in pr_paths:
+        if not under(p, directory):
+            continue
+        if not belongs_to(p, n):
+            reasons[p] = f"{p} belongs to another issue's frozen scenarios"
+        elif after_paths is None:
+            reasons[p] = f"{p} is under the acceptance directory, but this issue froze no scenarios in this repository"
+    for p in after_paths or []:
+        if under(p, directory) and p not in reasons:
+            reasons[p] = f"{p} changed after the acceptance freeze"
+    return list(reasons.values())
+
+
+def copy_reason(n, expected, found_text):
+    if found_text is None:
+        return f"{n}.md is missing from the acceptance directory"
+    try:
+        found = parse_table(found_text) or []
+    except ValueError as e:
+        return f"{n}.md: {e}"
+    key = lambda r: (r.id, r.given, r.when, r.then)
+    want, have = {key(r) for r in expected}, {key(r) for r in found}
+    differ = sorted({k[0] for k in want ^ have})
+    if differ:
+        return f"{n}.md differs from the issue's `## {SCENARIOS}` table on {', '.join(differ)}"
+    return None
+
+
+MARKER_LINE = re.compile(r"^<!-- queue:([\w-]+) (\S+) ([0-9a-f]{7,40}) -->")
+
+
+def markers(comments, kind, slug):
+    found = []
+    for c in comments:
+        body = (c.get("body") or "").lstrip()
+        m = MARKER_LINE.match(body)
+        if m and m.group(1) == kind and m.group(2) == slug:
+            found.append((m.group(3), c.get("createdAt") or "", body))
+    return sorted(found, key=lambda f: f[1])
+
+
+def mutant_results(body):
+    return {m.group(1): m.group(2).lower() for m in re.finditer(r"^\s*(M\d+)\s*:\s*(killed|survived)\b", body, re.M | re.I)}
+
+
+def mutants_reason(ids, results):
+    missing = [i for i in ids if i not in results]
+    survived = [i for i in ids if results.get(i) == "survived"]
+    parts = []
+    if missing:
+        parts.append(f"no mutants result for {', '.join(missing)}")
+    if survived:
+        parts.append(f"mutants survived: {', '.join(survived)}")
+    return "; ".join(parts) or None
+
+
+class Store:
+    def __init__(self, queue_repo, root=None):
+        root = Path(root) if root else STATE_DIR
+        name = queue_repo.replace("/", "-")
+        self.path = root / f"{name}.json"
+        self.metrics = root / f"{name}-metrics.jsonl"
+
+    def _all(self):
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
+    def _write(self, data):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2))
+        os.replace(tmp, self.path)
+
+    def get(self, n):
+        entry = self._all().get(str(n)) or {}
+        for key in ("frozen", "mutants", "review"):
+            entry.setdefault(key, {})
+        return entry
+
+    def put(self, n, entry):
+        data = self._all()
+        data[str(n)] = entry
+        self._write(data)
+
+    def drop(self, n):
+        data = self._all()
+        if data.pop(str(n), None) is not None:
+            self._write(data)
+
+    def metric(self, n, event, **fields):
+        self.metrics.parent.mkdir(parents=True, exist_ok=True)
+        line = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "issue": n, "event": event, **fields}
+        with self.metrics.open("a") as f:
+            f.write(json.dumps(line) + "\n")
 
 
 def decide_ci(code, fixes_done, retries_done):

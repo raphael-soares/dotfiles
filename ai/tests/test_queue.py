@@ -234,6 +234,53 @@ class Mutants(unittest.TestCase):
         self.assertIn("M<k>", queue.mutants_of("## Semantic mutants\n\n")[1])
         self.assertIn("3", queue.mutants_of("## Semantic mutants\n" + "".join(f"- M{i}: x\n" for i in range(1, 5)))[1])
 
+D = "src/test/java/br/teajudo/acceptance"
+
+
+class FreezeCheck(unittest.TestCase):
+    def test_changed_after_freeze(self):
+        self.assertEqual(len(queue.frozen_violations(797, D, [f"{D}/797.md"], [f"{D}/Acceptance797Test.java"])), 1)
+
+    def test_own_files_added_by_freeze_pass(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}/797.md", f"{D}/Acceptance797Test.java", "src/main/X.java"], []), [])
+
+    def test_other_issue_file(self):
+        self.assertIn(f"{D}/Acceptance79Test.java", queue.frozen_violations(797, D, [f"{D}/Acceptance79Test.java"], [])[0])
+
+    def test_no_behaviour_issue_touching_frozen_dir(self):
+        self.assertEqual(len(queue.frozen_violations(797, D, [f"{D}/79.md", f"{D}/797.md"], None)), 2)
+
+    def test_directory_prefix_is_not_a_sibling(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}-old/Acceptance79Test.java"], None), [])
+
+    def test_belongs_to_is_a_whole_number(self):
+        self.assertTrue(queue.belongs_to("a/Acceptance797Test.java", 797))
+        self.assertFalse(queue.belongs_to("a/Acceptance7970Test.java", 797))
+
+    def test_copy_matches_whitespace_and_order_insensitively(self):
+        rows = [queue.Row("A1.1", None, "a", "b", "c"), queue.Row("A1.2", None, "d", "e", "f")]
+        text = "| id | given | when | then |\n|---|---|---|---|\n| A1.2 | d | e |  f |\n| A1.1 | a  | b | c |\n"
+        self.assertIsNone(queue.copy_reason(797, rows, text))
+        self.assertIn("A1.2", queue.copy_reason(797, rows, text.replace("|  f |", "| g |")))
+        self.assertIn("797.md", queue.copy_reason(797, rows, None))
+
+    def test_markers_by_kind_and_repo(self):
+        c = [{"body": "<!-- queue:acceptance-frozen TEAjudo/api abc1234 -->\nfrozen", "createdAt": "1"},
+             {"body": "<!-- queue:acceptance-frozen TEAjudo/frontend def5678 -->", "createdAt": "2"},
+             {"body": "<!-- queue:mutants TEAjudo/api 1111111 -->", "createdAt": "3"},
+             {"body": "<!-- queue:acceptance-frozen TEAjudo/api 9999999 -->", "createdAt": "4"}]
+        self.assertEqual([m[0] for m in queue.markers(c, "acceptance-frozen", "TEAjudo/api")], ["abc1234", "9999999"])
+
+
+class MutantResults(unittest.TestCase):
+    def test_mutants(self):
+        results = queue.mutant_results("<!-- queue:mutants TEAjudo/api abc1234 -->\nM1: killed\nM2: Survived\n")
+        self.assertEqual(results, {"M1": "killed", "M2": "survived"})
+        self.assertIn("M2", queue.mutants_reason(["M1", "M2"], results))
+        self.assertIn("M3", queue.mutants_reason(["M3"], results))
+        self.assertIsNone(queue.mutants_reason(["M1"], results))
+
+
 
 
 if __name__ == "__main__":
