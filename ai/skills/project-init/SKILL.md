@@ -1,183 +1,187 @@
 ---
 name: project-init
-description: Onboarding de um projeto novo (sem CLAUDE.md). Explora o repo, entrevista o usuário e cria a base que o resto do fluxo precisa — CLAUDE.md, CONTEXT.md e o primeiro ADR — ANTES de qualquer tarefa. Use quando o projeto não tem setup do Claude, quando o usuário pede para "configurar o projeto", "onboarding", "criar o CLAUDE.md", ou quando uma sessão começa num repo virgem.
+description: Onboarding for a new project (no CLAUDE.md). Explores the repo, interviews the user and creates the base the rest of the workflow needs (CLAUDE.md, CONTEXT.md and the first ADR) BEFORE any task. Use when the project has no Claude setup, when the user asks to "set up the project", "onboarding", "create the CLAUDE.md", or when a session starts in a blank repo.
 ---
 
-# project-init — preparar um projeto para trabalhar
+# project-init: getting a project ready to work
 
-Um projeto sem `CLAUDE.md` é um projeto que o Claude não entende. Antes de
-implementar, refatorar ou revisar qualquer coisa, monte a base: explore o
-código, **entreviste o usuário** sobre o produto e o domínio, e escreva os
-documentos que o resto do fluxo consome: o `brainstorming` do Superpowers lê
-o `CLAUDE.md`, o `CONTEXT.md` e os ADRs antes de desenhar.
+A project without `CLAUDE.md` is a project Claude does not understand. Before
+implementing, refactoring or reviewing anything, build the base: explore the
+code, **interview the user** about the product and the domain, and write the
+documents the rest of the workflow consumes: Superpowers `brainstorming` reads
+`CLAUDE.md`, `CONTEXT.md` and the ADRs before designing.
 
-> Converse em **pt-BR, em prosa clara**. Isto é descoberta, não execução: não
-> comprima.
+> Talk to the user in **pt-BR, in clear prose**. This is discovery, not
+> execution: do not compress. The files you write are in English, except
+> domain terms the business uses in Portuguese.
 
-Não pule a entrevista. Ler o código diz o COMO; só o usuário sabe o QUÊ e o
-PORQUÊ — o domínio, os perfis, os invariantes, o que está fora dos limites.
+Do not skip the interview. Reading the code tells you HOW; only the user knows
+WHAT and WHY: the domain, the roles, the invariants, what is out of bounds.
 
-## O ciclo
+## The cycle
 
-1. **Checagem** — o projeto já tem `CLAUDE.md`? Se sim, não é virgem: pergunte
-   se é para revisar/atualizar a base, e não sobrescreva sem confirmação.
-2. **Exploração** — leia o repo e levante o que dá para inferir sozinho.
-3. **Entrevista** — uma pergunta por vez, com sua resposta recomendada. É o
-   coração da skill.
-4. **Convergência** — resuma o que entendeu e peça um "sim" explícito.
-5. **Escrita** — crie os arquivos da base e mostre o que foi criado.
-6. **Próximo passo** — diga ao usuário que o projeto está pronto e como começar.
+1. **Check**: does the project already have `CLAUDE.md`? If so, it is not blank:
+   ask whether to review/update the base, and do not overwrite without
+   confirmation.
+2. **Exploration**: read the repo and gather what can be inferred alone.
+3. **Interview**: one question at a time, with your recommended answer. This is
+   the heart of the skill.
+4. **Convergence**: summarize what you understood and ask for an explicit "yes".
+5. **Writing**: create the base files and show what was created.
+6. **Next step**: tell the user the project is ready and how to start.
 
-## 1. Checagem
+## 1. Check
 
-Procure `CLAUDE.md` na raiz e um `.claude/`. Se existirem, o projeto já tem base
-— ofereça revisar/completar em vez de recriar. Se não existirem, siga.
+Look for `CLAUDE.md` at the root and a `.claude/`. If they exist, the project
+already has a base: offer to review/complete instead of recreating. If not,
+continue.
 
-## 2. Exploração — descubra o que o código já conta
+## 2. Exploration: find out what the code already says
 
-Antes de perguntar, levante sozinho (assim a entrevista vira confirmação, não
-interrogatório do zero):
+Before asking, gather on your own (so the interview becomes confirmation, not
+an interrogation from zero):
 
-- **Stack e build** — manifestos (`package.json`, `pom.xml`, `build.gradle`,
-  `go.mod`, `Cargo.toml`, `pyproject.toml`, etc.), versões, framework.
-- **Como rodar e testar** — scripts, `Makefile`, `docker-compose.yml`, README.
-- **Estrutura** — pastas principais, pontos de entrada, camadas/módulos.
-- **Domínio aparente** — nomes de entidades, tabelas, rotas, migrations.
-- **Git** — branches que existem, branch padrão, hooks, convenção de commit.
-- **Docs já existentes** — README, `docs/`, ADRs, specs.
+- **Stack and build**: manifests (`package.json`, `pom.xml`, `build.gradle`,
+  `go.mod`, `Cargo.toml`, `pyproject.toml`, etc.), versions, framework.
+- **How to run and test**: scripts, `Makefile`, `docker-compose.yml`, README.
+- **Structure**: main folders, entry points, layers/modules.
+- **Apparent domain**: entity names, tables, routes, migrations.
+- **Git**: existing branches, default branch, hooks, commit convention.
+- **Existing docs**: README, `docs/`, ADRs, specs.
 
-Liste o que achou e marque o que é **suposição a confirmar** com o usuário.
+List what you found and mark what is an **assumption to confirm** with the user.
 
-## 3. Entrevista — entenda o produto
+## 3. Interview: understand the product
 
-Uma frente por vez, com recomendação sua a partir do que explorou. Não despeje
-tudo de uma vez; aprofunde o ponto mais incerto primeiro. Cubra:
+One front at a time, with your recommendation based on what you explored. Do not
+dump everything at once; dig into the most uncertain point first. Cover:
 
-- **Produto** — o que o sistema faz e para quem. Qual problema resolve.
-- **Perfis / usuários** — quem usa e o que cada papel pode fazer (vira a base do RBAC).
-- **Linguagem ubíqua** — as entidades centrais e os termos do domínio, no nome
-  que o negócio usa. Confirme os que você inferiu do código.
-- **Invariantes invioláveis** — as regras que nunca podem ser quebradas
-  (isolamento de tenant, SSOT, "X nasce de Y, nunca à mão", limites de
-  segurança/privacidade). São o que as outras skills vão defender.
-- **Fluxo de git** — branch de integração, branch protegida, padrão de commit,
-  como abre PR.
-- **Rodar / testar / buildar** — confirme os comandos que você inferiu.
-- **Prioridade e fora-de-escopo** — o que importa agora, o que não se deve mexer.
+- **Product**: what the system does and for whom. Which problem it solves.
+- **Roles / users**: who uses it and what each role can do (the base of RBAC).
+- **Ubiquitous language**: the central entities and domain terms, under the name
+  the business uses. Confirm the ones you inferred from the code.
+- **Inviolable invariants**: the rules that can never be broken (tenant
+  isolation, SSOT, "X is born from Y, never by hand", security/privacy limits).
+  They are what the other skills will defend.
+- **Git flow**: integration branch, protected branch, commit convention, how a
+  PR is opened.
+- **Run / test / build**: confirm the commands you inferred.
+- **Priority and out of scope**: what matters now, what must not be touched.
 
-Se uma área não tem resposta clara, registre como lacuna — é risco conhecido, não
-buraco para preencher inventando.
+If an area has no clear answer, record it as a gap: it is a known risk, not a
+hole to fill by inventing.
 
-## 4. Convergência
+## 4. Convergence
 
-Devolva um resumo curto: produto em uma frase, perfis, entidades centrais,
-invariantes, comandos de run/test, fluxo de git. Pergunte: **"Fecho a base
-assim?"** Só escreva os arquivos com confirmação explícita.
+Return a short summary: product in one sentence, roles, central entities,
+invariants, run/test commands, git flow. Ask: **"Shall I close the base like
+this?"** Only write the files with explicit confirmation.
 
-## 5. Escrita — a base do projeto
+## 5. Writing: the project base
 
-Crie estes arquivos. Use a linguagem ubíqua confirmada na entrevista em todos.
+Create these files. Use the ubiquitous language confirmed in the interview in
+all of them.
 
-### `CLAUDE.md` (raiz) — o mapa do projeto
+### `CLAUDE.md` (root): the project map
 
 ```markdown
-# CLAUDE.md — <Nome do projeto>
+# CLAUDE.md: <Project name>
 
-## O que é
-<1–2 frases: o produto e para quem.>
+## What it is
+<1-2 sentences: the product and for whom.>
 
 ## Stack
-| Componente | Tech |
+| Component | Tech |
 |---|---|
-| <ex: API> | <...> |
-| <ex: Frontend> | <...> |
-| <ex: Infra> | <...> |
+| <e.g. API> | <...> |
+| <e.g. Frontend> | <...> |
+| <e.g. Infra> | <...> |
 
-## Comandos
+## Commands
 \```bash
-<rodar>      # ...
-<testar>     # ...
-<buildar>    # ...
+<run>      # ...
+<test>     # ...
+<build>    # ...
 \```
 
 ## Git
-- Branch de integração: `<dev>` · Branch protegida: `<main>`
-- <padrão de branch e de commit; nunca commitar direto na protegida>
+- Integration branch: `<dev>` · Protected branch: `<main>`
+- <branch and commit convention; never commit directly to the protected branch>
 
-## Invariantes invioláveis
-- <regra 1 — o porquê>
-- <regra 2 — o porquê>
+## Inviolable invariants
+- <rule 1: the why>
+- <rule 2: the why>
 
-## Perfis e papéis
-| Papel | Pode |
+## Roles
+| Role | Can |
 |---|---|
 | <...> | <...> |
 
-## Mapa de documentação
-| Doc | Quando ler |
+## Documentation map
+| Doc | When to read |
 |---|---|
-| `CONTEXT.md` | Linguagem do domínio, entidades, bounded contexts |
-| `docs/adr/` | Decisões de arquitetura e o porquê delas |
-| <docs que forem surgindo> | <...> |
+| `CONTEXT.md` | Domain language, entities, bounded contexts |
+| `docs/adr/` | Architecture decisions and why |
+| <docs that appear later> | <...> |
 ```
 
-### `CONTEXT.md` (raiz) — a linguagem do domínio
+### `CONTEXT.md` (root): the domain language
 
-Glossário ubíquo + visão de bounded contexts. É de onde o design tira os
-termos (RULES.md, seção Processo). Estrutura:
+Ubiquitous glossary plus a view of the bounded contexts. It is where the design
+takes its terms from (fixed rules, Process section). Structure:
 
 ```markdown
-# CONTEXT — <Nome do projeto>
+# CONTEXT: <Project name>
 
-## Domínio em uma frase
+## Domain in one sentence
 <...>
 
 ## Bounded contexts
-- **<contexto>** — <responsabilidade, o que entra e sai>
+- **<context>**: <responsibility, what comes in and goes out>
 
-## Glossário ubíquo
-| Termo | Significado no domínio |
+## Ubiquitous glossary
+| Term | Meaning in the domain |
 |---|---|
-| <Entidade> | <o que é, no vocabulário do negócio> |
+| <Entity> | <what it is, in the business vocabulary> |
 
-## Invariantes
-- <as mesmas regras do CLAUDE.md, em termos de domínio>
+## Invariants
+- <the same rules as CLAUDE.md, in domain terms>
 ```
 
-### `docs/adr/0001-registrar-decisoes-com-adr.md` — semente do log de decisões
+### `docs/adr/0001-record-decisions-with-adr.md`: seed of the decision log
 
-O primeiro ADR registra a própria decisão de usar ADRs. Use o formato padrão
-(contexto, decisão, consequências). A partir daqui, toda decisão de arquitetura
-vira um ADR novo nessa pasta.
+The first ADR records the decision to use ADRs itself. Use the standard format
+(context, decision, consequences). From here on, every architecture decision
+becomes a new ADR in that folder.
 
 ```markdown
-# 1. Registrar decisões de arquitetura com ADRs
+# 1. Record architecture decisions with ADRs
 
-Data: <AAAA-MM-DD>
-Status: aceito
+Date: <YYYY-MM-DD>
+Status: accepted
 
-## Contexto
-Precisamos de um registro leve do PORQUÊ das decisões de arquitetura, para o time
-e para os agentes que trabalham no projeto.
+## Context
+We need a lightweight record of the WHY of architecture decisions, for the team
+and for the agents working on the project.
 
-## Decisão
-Registrar cada decisão significativa como um ADR em `docs/adr/`, numerado e
-imutável depois de aceito. Mudou de ideia? Novo ADR que supera o anterior.
+## Decision
+Record each significant decision as an ADR in `docs/adr/`, numbered and
+immutable once accepted. Changed your mind? A new ADR that supersedes the old one.
 
-## Consequências
-Histórico de decisões versionado e navegável; uma etapa a mais ao decidir algo
-estrutural.
+## Consequences
+A versioned, browsable history of decisions; one extra step when deciding
+something structural.
 ```
 
-## 6. Próximo passo
+## 6. Next step
 
-Avise que a base está pronta e aponte o começo do fluxo: descrever a primeira
-feature, e o `brainstorming` do Superpowers vai ler este `CLAUDE.md` para
-domínio, perfis e invariantes.
+Say the base is ready and point to the start of the flow: describe the first
+feature, and Superpowers `brainstorming` will read this `CLAUDE.md` for domain,
+roles and invariants.
 
-## Limites
+## Limits
 
-- Não implemente feature nenhuma aqui — esta skill só monta a base.
-- Não invente domínio: termo, regra ou perfil que não veio do usuário nem do
-  código, pergunte.
-- Não sobrescreva um `CLAUDE.md`/`CONTEXT.md` existente sem confirmação.
+- Do not implement any feature here: this skill only builds the base.
+- Do not invent the domain: a term, rule or role that did not come from the user
+  or the code, ask.
+- Do not overwrite an existing `CLAUDE.md`/`CONTEXT.md` without confirmation.

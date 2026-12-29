@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Points out where a repository departs from the workflow (contract in ai/docs/gate.md).
+
+usage: workflow-drift [directory]
+
+Without an argument, reads the directories from ~/.dotfiles/ai/docs/workflow-repos.txt.
+Each finding is a line `DRIFT <repo>: <what> -> <fix>`. Exits 1 if there is any.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+REPOS_TXT = HOME / ".dotfiles/ai/docs/workflow-repos.txt"
+OMP_CONFIG = HOME / ".omp/agent/config.yml"
+GLOBAL_SKILL_DIRS = [HOME / ".omp/agent/managed-skills", HOME / ".dotfiles/ai/skills"]
+
+BLOCKS = [
+    "format", "static", "size", "test", "mutation", "architecture", "contract",
+    "migration", "terms", "dead", "secret", "dependency",
+]
+CODE_FIELDS = {
+    "queue": str, "integration": str, "production": str, "gate": str, "fast": str,
+    "proof": str, "not_applicable": dict, "pending": dict, "extras": list,
+    "skill_prefix": str,
+}
+QUEUE_FIELDS = {"queue": str, "repos": dict, "skill_prefix": str}
+LIGHT_FIELDS = {"queue": str, "integration": str}
+CODE_MARKERS = ["pom.xml", "package.json", "pyproject.toml", "Cargo.toml", "go.mod", "build.gradle"]
+INSTRUCTION_LIMIT = 16 * 1024
+POLICY_TRIGGERS = ("gh pr merge", "ready-for-agent")
+COMMAND_TIMEOUT = 60
+
+
+def short(p):
+    p = str(p)
+    h = str(HOME)
+    return "~" + p[len(h):] if p == h or p.startswith(h + "/") else p
+
+
+def run(args, cwd=None):
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=COMMAND_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, str(e)
+    return r.returncode, (r.stdout if r.returncode == 0 else (r.stderr or r.stdout)).strip()
+
+
+def remote_owner(root):
+    code, url = run(["git", "remote", "get-url", "origin"], cwd=root)
+    if code != 0:
+        return None
+    m = re.match(r"^(?:[\w.-]+@[^:]+:|\w+://[^/]+/)([^/]+)/", url)
+    return m.group(1) if m else None
+
+
+def prefix_of(root, workflow):
+    if isinstance(workflow, dict) and isinstance(workflow.get("skill_prefix"), str) and workflow["skill_prefix"]:
+        return workflow["skill_prefix"]
+    owner = remote_owner(root)
+    return owner.lower() + "-" if owner else None
+
+
+def read_workflow(root, report):
+    path = root / "workflow.json"
+    if not path.is_file():
+        report("workflow.json missing", "create workflow.json at the root as described in ai/docs/gate.md")
+        return None
+    try:
+        workflow = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        report(f"workflow.json invalid ({e})", "fix the JSON")
+        return None
+    if not isinstance(workflow, dict):
+        report("workflow.json is not a JSON object", "rewrite it as described in ai/docs/gate.md")
+        return None
+    return workflow
+
+
+def validate_fields(workflow, expected, report):
+    missing = [c for c in expected if c not in workflow]
+    if missing:
+        report(f"workflow.json lacks required field: {', '.join(missing)}", "add the field (ai/docs/gate.md)")
+    for field, kind in expected.items():
+        if field in workflow and not isinstance(workflow[field], kind):
+            report(f"workflow.json: field {field} should be {kind.__name__}", "fix the type")
+
+
+def check_gate(root, workflow, report):
+    rel = workflow.get("gate") if isinstance(workflow, dict) and isinstance(workflow.get("gate"), str) and workflow["gate"] else "scripts/gate"
+    gate = root / rel
+    if not gate.is_file() or not os.access(gate, os.X_OK):
+        report(f"{rel} missing or not executable", f"create {rel} with the contract interface and chmod +x")
+        return
+    code, output = run([str(gate), "--blocks"], cwd=root)
+    if code != 0:
+        report(f"{rel} --blocks failed (exit {code}): {output.splitlines()[-1] if output else 'no output'}",
+               f"make {rel} --blocks list one block per line and exit 0")
+        return
+    implemented = {l.strip() for l in output.splitlines() if l.strip()}
+    not_applicable = workflow.get("not_applicable") if isinstance(workflow, dict) and isinstance(workflow.get("not_applicable"), dict) else {}
+    pending = workflow.get("pending") if isinstance(workflow, dict) and isinstance(workflow.get("pending"), dict) else {}
+    for block in BLOCKS:
+        if block in implemented:
+            continue
+        if block in not_applicable:
+            if not str(not_applicable[block]).strip():
+                report(f"block {block} in not_applicable has no reason", "write the reason as the value")
+        elif block in pending:
+            report(f"block {block} pending ({pending[block]})", f"implement block {block} in {rel} and remove it from pending")
+        else:
+            report(f"block {block} not implemented and not declared", "implement it in scripts/gate, or declare it in not_applicable (with a reason) or pending (with the issue)")
+
+
+JOB_KEY = re.compile(r"^(\s+)(?:[\w.-]+|\"[^\"]+\"|'[^']+')\s*:\s*(?:#.*)?$")
+
+
+def indent_of(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def useful(line):
+    s = line.strip()
+    return s != "" and not s.startswith("#")
+
+
+def workflow_jobs(text):
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if re.match(r"^jobs\s*:\s*(?:#.*)?$", l)), None)
+    if start is None:
+        return {}
+    body = []
+    for l in lines[start + 1:]:
+        if useful(l) and indent_of(l) == 0:
+            break
+        body.append(l)
+    used = [l for l in body if useful(l)]
+    if not used:
+        return {}
+    level = indent_of(used[0])
+    jobs, current = {}, None
+    for l in body:
+        if not useful(l):
+            continue
+        if indent_of(l) == level and JOB_KEY.match(l):
+            current = l.strip().split(":", 1)[0].strip("\"'")
+            jobs[current] = []
+        elif current is not None:
+            jobs[current].append(l)
+    result = {}
+    for name, ls in jobs.items():
+        children = indent_of(ls[0]) if ls else None
+        keys = {l.strip().split(":", 1)[0] for l in ls if indent_of(l) == children and ":" in l}
+        result[name] = keys
+    return result
+
+
+def check_workflows(root, code, report):
+    folder = root / ".github/workflows"
+    files = sorted(list(folder.glob("*.yml")) + list(folder.glob("*.yaml"))) if folder.is_dir() else []
+    calls_gate = False
+    for file in files:
+        try:
+            text = file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if any("scripts/gate" in l for l in text.splitlines() if useful(l)):
+            calls_gate = True
+        for job, keys in workflow_jobs(text).items():
+            if "timeout-minutes" not in keys and "uses" not in keys:
+                report(f"job {job} of {file.name} has no timeout-minutes", "declare timeout-minutes on the job")
+    if code and not calls_gate:
+        report("no workflow calls scripts/gate", "make CI run scripts/gate (no check may run only in CI)")
+
+
+def check_hooks(root, report):
+    folders = [p for p in (".githooks", ".husky") if (root / p).is_dir()]
+    if not folders:
+        return
+    code, value = run(["git", "config", "core.hooksPath"], cwd=root)
+    if code != 0 or not value:
+        report(f"{folders[0]} exists and core.hooksPath is empty", f"git config core.hooksPath {folders[0]}")
+
+
+def check_instructions(root, report):
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        file = root / name
+        if file.is_file() and file.stat().st_size > INSTRUCTION_LIMIT:
+            report(f"{name} is {file.stat().st_size // 1024} KB (limit 16 KB)", "move the detail to docs/ or to the package it describes and keep only the essentials")
+    candidates = [root / n for n in ("AGENTS.md", "CLAUDE.md") if (root / n).is_file()]
+    for base in (".claude/skills", ".omp/skills"):
+        folder = root / base
+        if folder.is_dir():
+            candidates += sorted(folder.rglob("*.md"))
+    for file in candidates:
+        try:
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for trigger in POLICY_TRIGGERS:
+            if trigger in text:
+                report(f"{file.relative_to(root)} contains `{trigger}`", "remove it: queue and merge policy is global (RULES.md)")
+
+
+def check_global_skills(prefix, report):
+    for folder in GLOBAL_SKILL_DIRS:
+        if not folder.is_dir():
+            continue
+        for child in sorted(folder.iterdir()):
+            if child.name.startswith(prefix):
+                report(f"global skill {short(child)}", f"move it to .claude/skills/{child.name}/ of the owning repository and archive the global copy")
+
+
+def gh_json(args, cwd, lines=False):
+    code, output = run(["gh", *args], cwd=cwd)
+    if code != 0:
+        return None, output.splitlines()[-1] if output else f"exit {code}"
+    try:
+        if lines:
+            return [json.loads(l) for l in output.splitlines() if l.strip()], None
+        return json.loads(output or "null"), None
+    except ValueError as e:
+        return None, f"unreadable JSON ({e})"
+
+
+def check_queue(root, workflow, report):
+    queue = workflow.get("queue")
+    repos = workflow.get("repos")
+    if not isinstance(queue, str) or not isinstance(repos, dict):
+        return
+    milestones, error = gh_json(["api", "--paginate", f"repos/{queue}/milestones?state=open&per_page=100", "--jq", ".[]"], root, lines=True)
+    if error:
+        report(f"could not read the milestones of {queue} ({error})", "check `gh auth status` for the repository account")
+    else:
+        for m in milestones or []:
+            if m.get("open_issues") == 0 and m.get("closed_issues", 0) > 0:
+                report(f"milestone {m['title']!r} open with no open issue ({queue})", f"close the milestone: gh api -X PATCH repos/{queue}/milestones/{m['number']} -f state=closed")
+    issues, error = gh_json(["issue", "list", "-R", queue, "--label", "in-progress", "--state", "open", "--json", "number,assignees", "--limit", "200"], root)
+    if error:
+        report(f"could not read the in-progress issues of {queue} ({error})", "check `gh auth status` for the repository account")
+        return
+    for issue in issues or []:
+        if issue["assignees"]:
+            continue
+        n = issue["number"]
+        has_pr = False
+        for repo in repos.values():
+            prs, error = gh_json(["pr", "list", "-R", repo, "--head", f"queue/{n}", "--state", "all", "--json", "number", "--limit", "1"], root)
+            if error:
+                report(f"could not search for PR queue/{n} in {repo} ({error})", "check `gh auth status` for the repository account")
+                has_pr = True
+            elif prs:
+                has_pr = True
+        if not has_pr:
+            report(f"issue {queue}#{n} in-progress with no PR of head queue/{n} and no assignee", "run `queue run`, or remove in-progress and add ready-for-agent (or assign it to the owner)")
+
+
+def autolearn_on():
+    try:
+        lines = OMP_CONFIG.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    inside = False
+    for l in lines:
+        if re.match(r"^autolearn\s*:\s*\{.*\benabled\s*:\s*true\b", l):
+            return True
+        if re.match(r"^autolearn\s*:\s*(?:#.*)?$", l):
+            inside = True
+            continue
+        if inside:
+            if useful(l) and indent_of(l) == 0:
+                inside = False
+            elif re.match(r"^\s+enabled\s*:\s*true\s*(?:#.*)?$", l):
+                return True
+    return False
+
+
+def directories():
+    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help")):
+        print(__doc__.strip(), file=sys.stderr if len(sys.argv) > 2 else sys.stdout)
+        sys.exit(64 if len(sys.argv) > 2 else 0)
+    if len(sys.argv) == 2:
+        return [sys.argv[1]]
+    try:
+        lines = REPOS_TXT.read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        print(f"DRIFT {short(REPOS_TXT)}: could not read the repository list ({e}) -> create the file with one directory per line")
+        sys.exit(1)
+    return [l.strip() for l in lines if useful(l)]
+
+
+def main():
+    findings = []
+    seen_prefixes = set()
+    seen_queues = set()
+
+    for raw in directories():
+        root = Path(os.path.expanduser(raw)).resolve()
+        name = short(root)
+
+        def report(what, fix, name=name):
+            findings.append(f"DRIFT {name}: {what} -> {fix}")
+
+        if not root.is_dir():
+            report("directory does not exist", "fix it or remove it from ai/docs/workflow-repos.txt")
+            continue
+
+        workflow = read_workflow(root, report)
+        queue_only = isinstance(workflow, dict) and "repos" in workflow and "gate" not in workflow
+        light = isinstance(workflow, dict) and "repos" not in workflow and "gate" not in workflow
+        has_marker = any((root / m).exists() for m in CODE_MARKERS) or (root / "scripts/gate").exists()
+        code = not queue_only and not light and (workflow is not None or has_marker)
+
+        if workflow is not None:
+            validate_fields(workflow, QUEUE_FIELDS if queue_only else LIGHT_FIELDS if light else CODE_FIELDS, report)
+        if code:
+            check_gate(root, workflow or {}, report)
+        check_workflows(root, code, report)
+        check_hooks(root, report)
+        check_instructions(root, report)
+
+        prefix = prefix_of(root, workflow)
+        if prefix and prefix not in seen_prefixes:
+            seen_prefixes.add(prefix)
+            check_global_skills(prefix, report)
+
+        if queue_only and workflow.get("queue") not in seen_queues:
+            seen_queues.add(workflow.get("queue"))
+            check_queue(root, workflow, report)
+
+    if autolearn_on():
+        findings.append(f"DRIFT global: autolearn.enabled true in {short(OMP_CONFIG)} -> set enabled: false")
+
+    for line in findings:
+        print(line)
+    sys.exit(1 if findings else 0)
+
+
+if __name__ == "__main__":
+    main()

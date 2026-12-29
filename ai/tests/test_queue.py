@@ -1,0 +1,190 @@
+import sys
+
+sys.dont_write_bytecode = True
+
+import importlib.machinery
+import importlib.util
+import unittest
+from pathlib import Path
+
+BIN_PATH = Path(__file__).resolve().parent.parent / ".local" / "bin" / "queue"
+loader = importlib.machinery.SourceFileLoader("queue_cli", str(BIN_PATH))
+spec = importlib.util.spec_from_loader("queue_cli", loader)
+queue = importlib.util.module_from_spec(spec)
+loader.exec_module(queue)
+
+
+def issue(number, title="x", milestone=None):
+    return {"number": number, "title": title, "milestone": {"title": milestone} if milestone else None}
+
+
+def numbers(issues):
+    return [i["number"] for i in queue.sort_queue(issues)]
+
+
+class QueueOrder(unittest.TestCase):
+    def test_milestone_by_title_and_no_milestone_last(self):
+        issues = [issue(1), issue(2, milestone="01. B"), issue(3, milestone="00. A")]
+        self.assertEqual(numbers(issues), [3, 2, 1])
+
+    def test_prefixo_lido_como_numbers(self):
+        issues = [
+            issue(1, "[18.10] ten", "M"),
+            issue(2, "[18.2] two", "M"),
+            issue(3, "[9.1] nine", "M"),
+        ]
+        self.assertEqual(numbers(issues), [3, 2, 1])
+
+    def test_no_prefix_comes_after_prefixed_and_by_number(self):
+        issues = [issue(9, "no prefix", "M"), issue(5, "another none", "M"), issue(20, "[1.1] with", "M")]
+        self.assertEqual(numbers(issues), [20, 5, 9])
+
+    def test_milestone_beats_prefix(self):
+        issues = [issue(1, "[1.1] a", "01. B"), issue(2, "[99.9] z", "00. A")]
+        self.assertEqual(numbers(issues), [2, 1])
+
+    def test_full_tie_breaks_by_number(self):
+        self.assertEqual(numbers([issue(8, "[1.1] a", "M"), issue(3, "[1.1] b", "M")]), [3, 8])
+
+
+class ReposLine(unittest.TestCase):
+    def test_extracts_names(self):
+        self.assertEqual(queue.repos_of_issue("## Problem\nx\n\nRepos: api, frontend\n"), ["api", "frontend"])
+
+    def test_single_name_and_pipe(self):
+        self.assertEqual(queue.repos_of_issue("Repos: api"), ["api"])
+        self.assertEqual(queue.repos_of_issue("Repos: api | frontend"), ["api", "frontend"])
+
+    def test_absent(self):
+        self.assertIsNone(queue.repos_of_issue("no line"))
+        self.assertIsNone(queue.repos_of_issue(None))
+
+    def test_validation(self):
+        repos = {"api": 1, "frontend": 2}
+        self.assertIsNone(queue.invalid_repos_reason(["api"], repos))
+        self.assertIn("backend", queue.invalid_repos_reason(["api", "backend"], repos))
+        self.assertIn("Repos:", queue.invalid_repos_reason(None, repos))
+
+
+class DecisionAfterWait(unittest.TestCase):
+    def test_green(self):
+        self.assertEqual(queue.decide_ci(0, 0, 0), queue.GREEN)
+
+    def test_red_fixes_up_to_the_limit_then_owner(self):
+        self.assertEqual(queue.decide_ci(1, 0, 0), queue.FIX)
+        self.assertEqual(queue.decide_ci(1, queue.RED_ROUNDS - 1, 0), queue.FIX)
+        self.assertEqual(queue.decide_ci(1, queue.RED_ROUNDS, 0), queue.OWNER)
+
+    def test_infra_retries_once(self):
+        self.assertEqual(queue.decide_ci(2, 0, 0), queue.RETRY)
+        self.assertEqual(queue.decide_ci(2, 0, 1), queue.OWNER)
+
+    def test_closed_reevaluates(self):
+        self.assertEqual(queue.decide_ci(5, 0, 0), queue.REEVALUATE)
+
+    def test_other_codes_go_to_the_owner(self):
+        for code in (3, 4, 6, 7, 64, 124):
+            self.assertEqual(queue.decide_ci(code, 0, 0), queue.OWNER, code)
+
+
+class OwnerReplied(unittest.TestCase):
+    def comments(self, *bodies):
+        return [{"body": c} for c in bodies]
+
+    def test_replied_when_last_is_not_from_the_queue(self):
+        cs = self.comments(queue.MARKER_OWNER + "\nreason", "go ahead")
+        self.assertTrue(queue.owner_replied(["me"], "me", cs))
+
+    def test_not_replied_when_last_is_a_queue_marker(self):
+        self.assertFalse(queue.owner_replied(["me"], "me", self.comments("ok", queue.MARKER_OWNER + "\nreason")))
+        self.assertFalse(queue.owner_replied(["me"], "me", self.comments("ok", queue.MARKER_QUESTION + "\n?")))
+
+    def test_no_owner_assignee_or_no_comment_does_not_resume(self):
+        self.assertFalse(queue.owner_replied([], "me", self.comments("hi")))
+        self.assertFalse(queue.owner_replied(["other"], "me", self.comments("hi")))
+        self.assertFalse(queue.owner_replied(["me"], "me", []))
+
+    def test_marker_with_leading_space_is_still_from_the_queue(self):
+        self.assertFalse(queue.owner_replied(["me"], "me", self.comments("\n  <!-- queue:owner -->\nx")))
+
+    def test_session_asked_owner(self):
+        self.assertTrue(queue.session_asked_owner(self.comments("a", queue.MARKER_QUESTION + "\nposso?")))
+        self.assertFalse(queue.session_asked_owner(self.comments(queue.MARKER_QUESTION, "answer")))
+        self.assertFalse(queue.session_asked_owner([]))
+
+
+class Merge(unittest.TestCase):
+    def pr(self, state="OPEN"):
+        return {"state": state}
+
+    def test_all_merged_requires_at_least_one(self):
+        self.assertFalse(queue.all_merged([]))
+        self.assertTrue(queue.all_merged([self.pr("MERGED"), self.pr("MERGED")]))
+        self.assertFalse(queue.all_merged([self.pr("MERGED"), self.pr("OPEN")]))
+        self.assertFalse(queue.all_merged([self.pr("MERGED"), self.pr("CLOSED")]))
+
+
+class EmptyMilestone(unittest.TestCase):
+    def test_00_range_never_closes(self):
+        self.assertFalse(queue.closes_empty_milestone({"number": 1, "title": "00. Tech health"}))
+
+    def test_result_milestone_closes(self):
+        self.assertTrue(queue.closes_empty_milestone({"number": 2, "title": "09. Central switch"}))
+
+    def test_no_milestone_does_not_close(self):
+        self.assertFalse(queue.closes_empty_milestone(None))
+
+
+class SessionAndPrompts(unittest.TestCase):
+    def test_environment_without_aws_credentials(self):
+        env = {
+            "PATH": "/bin", "AWS_PROFILE": "p", "AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "s",
+            "AWS_SESSION_TOKEN": "t", "AWS_PAGER": "",
+        }
+        new = queue.session_env(env)
+        for var in queue.AWS_VARS_REMOVED:
+            self.assertNotIn(var, new)
+        self.assertEqual(new["AWS_CONFIG_FILE"], "/dev/null")
+        self.assertEqual(new["AWS_SHARED_CREDENTIALS_FILE"], "/dev/null")
+        self.assertEqual(new["PATH"], "/bin")
+        self.assertIn("AWS_PROFILE", env)
+
+    def test_duration(self):
+        self.assertEqual(queue.seconds("90m"), 5400)
+        self.assertEqual(queue.seconds("1h"), 3600)
+        self.assertEqual(queue.seconds("600"), 600)
+
+    def test_slug_of_remote(self):
+        self.assertEqual(queue.slug_of_remote("git@github-raphael:TEAjudo/api.git\n"), "TEAjudo/api")
+        self.assertEqual(queue.slug_of_remote("https://github.com/TEAjudo/frontend"), "TEAjudo/frontend")
+
+    def test_prompts_fill_all_fields(self):
+        itens = [("/w/api/queue-7", "TEAjudo/api", "dev"), ("/w/frontend/queue-7", "TEAjudo/frontend", "dev")]
+        integ = {"api": "dev", "frontend": "dev"}
+        run = queue.run_prompt("TEAjudo/teajudo", 7, itens, integ)
+        resume = queue.resume_prompt("TEAjudo/teajudo", 7, itens, integ)
+        fix = queue.FIX_PROMPT.format(repo="TEAjudo/api", pr=3, queue="TEAjudo/teajudo", n=7, file="/x/ci.txt")
+        for texto in (run, resume, fix):
+            self.assertNotRegex(texto, r"\{[a-z_]+\}")
+        self.assertIn("gh issue view 7 -R TEAjudo/teajudo --comments", run)
+        self.assertIn("/w/api/queue-7 (TEAjudo/api, base dev); /w/frontend/queue-7", run)
+        self.assertIn("gh pr create --base dev --head queue/7", run)
+        self.assertIn("git log origin/dev..HEAD", resume)
+        self.assertIn("Do only what the issue asks", resume)
+        self.assertTrue(resume.endswith("Finish."))
+        self.assertIn("/x/ci.txt", fix)
+
+    def test_integration_text_when_diverging(self):
+        self.assertEqual(queue.integration_text({"a": "dev", "b": "dev"}), "dev")
+        self.assertIn("a: dev", queue.integration_text({"a": "dev", "b": "main"}))
+
+    def test_waiting_on(self):
+        pr = lambda state: {"state": state}
+        self.assertTrue(queue.waiting_on([], "me", [pr("MERGED")], []).startswith("close"))
+        self.assertIn("reason", queue.waiting_on(["me"], "me", [], [{"body": "<!-- queue:owner -->\nreason"}]))
+        self.assertIn("replied", queue.waiting_on(["me"], "me", [], [{"body": "go"}]))
+        self.assertIn("CI", queue.waiting_on([], "me", [pr("OPEN")], []))
+
+
+if __name__ == "__main__":
+    unittest.main()

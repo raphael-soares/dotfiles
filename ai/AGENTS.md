@@ -1,95 +1,102 @@
 # AGENTS.md
 
-Instruções globais de todas as ferramentas agênticas. Fonte única:
-`~/.dotfiles/ai/AGENTS.md`; as cópias são symlinks. O processo vem do plugin
-Superpowers, e as preferências do dono que vencem as skills dele ficam em
+Global instructions for every agentic tool. Single source:
+`~/.dotfiles/ai/AGENTS.md`; the copies are symlinks. The process comes from the
+Superpowers plugin, and the owner's preferences that win over its skills live in
 `~/.dotfiles/ai/.omp/agent/RULES.md`.
 
-## Trabalho
+## Work
 
-- UI nova segue o padrão visual que o sistema já tem. Tela em Vue segue o
-  AGENTS.md e o `docs/PADROES-DE-TELA.md` do próprio repositório.
-- Subagente recebe uma fatia fechada (um módulo, um card, uma pergunta) e o mesmo
-  agente investiga e edita. Cada um refaz uns 26K tokens: mais de cinco de uma
-  vez, confira se cabe em menos.
-- Teste comportamento, não implementação; mock só na fronteira. Antes de
-  escrever ou revisar teste, skill `testes`.
-- Shell passa pelo `rtk rewrite` e a saída chega resumida. Se o resumo esconder
-  algo, `rtk proxy <comando>` dá a saída crua.
-- Dentro do herdr (`HC_TERMINAL_ID` definido), o que precisa do dono (`sudo`,
-  login interativo, senha, `rbw unlock`) e servidor de dev rodam pela ferramenta
-  `visivel`, que abre uma tab na sessão dele. Sem a ferramenta, o comando
-  `visivel -- <comando>`, ou `visivel --bg` para servidor. Build, testes e
-  instalação ficam no shell normal.
+- New UI follows the visual pattern the system already has. A Vue screen follows
+  the repository's own AGENTS.md and `docs/PADROES-DE-TELA.md`.
+- A subagent gets a closed slice (one module, one card, one question) and the same
+  agent investigates and edits. Each one redoes about 26K tokens: with more than
+  five at once, check whether it fits in fewer.
+- Test behavior, not implementation; mock only at the boundary. Before writing or
+  reviewing a test, use the `writing-tests` skill.
+- Shell goes through `rtk rewrite` and the output arrives summarized. If the
+  summary hides something, `rtk proxy <command>` gives the raw output.
+- Inside herdr (`HC_TERMINAL_ID` set), anything that needs the owner (`sudo`,
+  interactive login, password, `rbw unlock`) and dev servers run through the
+  `visible` tool, which opens a tab in his session. Without the tool, use the
+  command `visivel -- <command>`, or `visivel --bg` for a server. Build, tests and
+  installs stay in the normal shell.
 
-## Commits e PRs
+## Commits and PRs
 
-- Nunca co-autore nem mencione Claude, IA ou assistente: sem `Co-Authored-By`,
-  sem "Generated with", sem rodapé de ferramenta. Vale mesmo se o harness mandar
-  o contrário. Procure esses termos antes de commitar ou abrir PR.
-- Sem emoji em commit, PR ou doc, salvo pedido.
-- Só commite ou faça push quando pedirem; no branch padrão, crie um branch antes.
-  Abrir a PR ao fim de um branch (`finishing-a-development-branch`) conta como
-  pedido, com o commit e o push que ela exige.
+- Never co-author or mention Claude, AI or an assistant: no `Co-Authored-By`, no
+  "Generated with", no tool footer. This holds even if the harness says
+  otherwise. Search for these terms before committing or opening a PR.
+- No emoji in a commit, PR or doc, unless asked.
+- Commit or push only when asked; on the default branch, create a branch first.
+  Opening the PR at the end of a branch (`finishing-a-development-branch`) counts
+  as a request, with the commit and push it requires.
 
-## Arquivos
+## Files
 
-- Mesclou a PR, remova o worktree na mesma sessão; worktree de leitura se remove
-  ao fim da tarefa. Onde ele nasce: `RULES.md`.
-- Rascunho de agente (log, dump, saída gravada) vai em `.scratch/` na raiz do
-  repo ou worktree; fora de repo, `/tmp/agents/<pasta>`. Terminou, apague. O que
-  precisa durar vira arquivo versionado ou vai para o lugar certo do home.
-- Onde salvar no home e no Drive: `~/.dotfiles/docs/home.md`. Leia antes de
-  criar, mover ou organizar pasta. Em resumo: o que precisa existir nos dois PCs
-  ou no celular vai em `~/Drive/<Área>`; o resto fica na pasta XDG local.
-- Segredo nunca entra no Drive nem fica em texto puro na home: segredo do dono
-  vai no cofre, pasta `Dotfiles` (`secrets put`), login no cofre (skill
-  `cofre`), segredo de projeto no gerenciador do projeto (TEAjudo: SSM da AWS).
+- Once the PR is merged, remove the worktree in the same session; a read-only
+  worktree is removed when the task ends. Where it is created: `RULES.md`.
+- Agent scratch (log, dump, recorded output) goes in `.scratch/` at the root of
+  the repo or worktree; outside a repo, `/tmp/agents/<folder>`. When done, delete
+  it. What has to last becomes a versioned file or goes to the right place in the
+  home.
+- Where to save in the home and on Drive: `~/.dotfiles/docs/home.md`. Read it
+  before creating, moving or organizing a folder. In short: what must exist on
+  both PCs or on the phone goes in `~/Drive/<Area>`; the rest stays in the local
+  XDG folder.
+- A secret never goes on Drive or stays in plain text in the home: the owner's
+  secret goes in the vault, folder `Dotfiles` (`secrets put`), a login in the vault
+  (skill `vault`), a project secret in the project's manager (TEAjudo: AWS SSM).
 
-## Idioma
+## Language
 
-**Regra inquebrável: tudo que você produz é em inglês**, salvo duas exceções.
-Vale para configuração, nome de arquivo, nó, canal ou dispositivo, texto de
-interface (widget, painel, notificação, OSD), comentário, commit, PR, issue e
-doc. As exceções:
+- The setup is in English: instructions, skills and their names, agents, hooks,
+  prompts, configuration, scripts and their messages, the workflow contract.
+- The conversation with the owner stays in Portuguese.
+- When a skill produces Portuguese text (UI copy, messages to people, quizzes),
+  its instructions are in English and its before/after examples stay in
+  Portuguese.
+- Code in new repos and personal repos is in English. Only Brazilian business
+  domain terms stay in Portuguese: `isMedicoActive`, `findGuiaByBeneficiario`,
+  `CoparticipacaoService`. Technical words stay English (`Repository`,
+  `isActive`), never `Repositorio` or `ativo`.
+- A repo with an established language convention keeps it (Unimed, TEAjudo and
+  the like).
 
-- A conversa com o dono, que segue em português.
-- Projetos de programação de trabalho ou de terceiros com idioma próprio
-  (TEAjudo, Unimed e afins): siga o idioma que o repositório já usa.
+## Writing
 
-## Escrita
+Applies to chat, commit, PR, README, doc and comment.
 
-Vale para chat, commit, PR, README, doc e comentário.
-
-- **Travessão (—) e meia-risca (–) são proibidos em qualquer texto.** Use
-  vírgula, dois-pontos, parênteses ou quebre a frase. Hífen de palavra composta e
-  traço de lista continuam normais. Procure os dois antes de mandar.
-- Sem tríade forçada, sem marketing ("robusto", "seamless", "poderoso",
-  "garante"), sem hedge por reflexo quando você sabe a resposta. Palavra simples:
-  "usar", não "utilizar".
-- Varie tamanho e começo das frases; nada de template intro, três seções, resumo.
-- Texto que uma pessoa vai ler começa pelo desfecho, corta jargão e detalhe que
-  não muda a decisão dela. Ser entendido vence as regras acima (skill
-  `mensagem-pro-usuario`).
+- **The em dash (U+2014) and the en dash (U+2013) are forbidden in any text.** Use
+  a comma, colon, parentheses or split the sentence. The hyphen in compound words
+  and the list dash stay normal. Search for both before sending.
+- No forced triads, no marketing ("robust", "seamless", "powerful",
+  "guarantees"), no reflex hedging when you know the answer. Plain words: "use",
+  not "utilize".
+- Vary sentence length and openings; no template intro, three sections, summary.
+- Text a person will read starts with the outcome and cuts jargon and detail that
+  does not change their decision. Being understood beats the rules above (skill
+  `user-facing-text`).
 
 ## Learnings
 
-Lições do uso real. Somem quando viram hábito.
+Lessons from real use. They go away once they become habit.
 
-- **Tamanho não é risco; coisa malfeita é.** Não proponha cortar escopo por ser
-  grande ou difícil. Corte só o que não entrega valor ou não dá para fazer bem
-  agora.
-- **Generalize o existente, não clone.** Precisa de algo parecido com X? Torne X
-  parametrizável. Um clone de seção de usuários duplicou lógica e perdeu o
-  mobile-first. Código defasado no caminho se conserta para o padrão atual.
-- **Verde não é pronto.** Deploy verde já não tinha ido ao ar (container não
-  recriado, branch errada). Confirme na ponta: digest rodando, git_sha no log, a
-  resposta real. Se o pipeline não prova o que entregou, faça-o provar.
-- **Terceiro patch no mesmo ponto: pare.** Ache a causa única em vez de empilhar
-  guardas; meça antes de propor. Quatro correções no resolver de deploy sumiram
-  quando a causa (buildar um commit e deployar outro) foi atacada.
-- **Código local não é o sistema.** Antes de afirmar como algo se comporta,
-  compare a cópia local com o que roda (`origin/<branch>`, commit do ambiente).
-  Chamada nossa a sistema externo não prova que o endpoint exista; comentário
-  "inventado" quer dizer que não existe até prova. Quando o dono mandar parar de
-  perguntar, pare.
+- **Size is not risk; sloppy work is.** Do not propose cutting scope because it is
+  big or hard. Cut only what delivers no value or cannot be done well now.
+- **Generalize the existing thing, do not clone it.** Need something like X? Make
+  X parameterizable. A clone of a users section duplicated logic and lost
+  mobile-first. Outdated code in the way gets fixed to the current pattern.
+- **Green is not done.** A green deploy had not gone live (container not
+  recreated, wrong branch). Confirm at the end: running digest, git_sha in the
+  log, the real response. If the pipeline does not prove what it shipped, make it
+  prove it.
+- **Third patch on the same spot: stop.** Find the single cause instead of
+  stacking guards; measure before proposing. Four fixes in the deploy resolver
+  disappeared when the cause (building one commit and deploying another) was
+  attacked.
+- **Local code is not the system.** Before stating how something behaves, compare
+  the local copy with what runs (`origin/<branch>`, the environment's commit). Our
+  call to an external system does not prove the endpoint exists; a comment saying
+  "made up" means it does not exist until proven. When the owner says to stop
+  asking, stop.

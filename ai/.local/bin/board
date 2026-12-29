@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""GitHub Projects board per repo: the column of each issue comes from its state (labels, assignee, PR)."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+COLUMNS = ("Backlog", "Investigating", "Ready", "Doing", "Waiting on you", "Review", "Done")
+COLORS = ("GRAY", "PURPLE", "BLUE", "YELLOW", "RED", "ORANGE", "GREEN")
+LABEL_INVESTIGATING = "investigating"
+LABEL_READY = "ready-for-agent"
+LABEL_IN_PROGRESS = "in-progress"
+LABEL_OFF_BOARD = "daily-check"
+TEMPLATE_OWNER = "raphael-soares"
+TEMPLATE = 1
+TEMPLATE_TITLE = "Board template"
+
+
+class BoardError(Exception):
+    pass
+
+
+def column(issue, login, prs):
+    if issue["state"] == "CLOSED":
+        return "Done"
+    if login in issue["assignees"]:
+        return "Waiting on you"
+    if any(p["state"] in ("OPEN", "MERGED") for p in prs):
+        return "Review"
+    labels = set(issue["labels"])
+    if LABEL_IN_PROGRESS in labels:
+        return "Doing"
+    if LABEL_READY in labels:
+        return "Ready"
+    if LABEL_INVESTIGATING in labels:
+        return "Investigating"
+    return "Backlog"
+
+
+def execute(cmd, cwd=None):
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        raise BoardError(f"command not found: {cmd[0]}")
+    except subprocess.TimeoutExpired:
+        raise BoardError(f"timed out: {' '.join(cmd[:4])}")
+    if r.returncode != 0:
+        raise BoardError(f"{' '.join(cmd[:4])} failed: {(r.stderr or r.stdout).strip()}")
+    return r.stdout
+
+
+def gh_json(*args):
+    output = execute(["gh", *args])
+    return json.loads(output) if output.strip() else None
+
+
+def graphql(query, **variables):
+    args = ["api", "graphql", "-f", f"query={query}"]
+    for name, value in variables.items():
+        args += ["-F" if isinstance(value, int) else "-f", f"{name}={value}"]
+    response = gh_json(*args)
+    if response.get("errors"):
+        raise BoardError("; ".join(e.get("message", "?") for e in response["errors"]))
+    return response["data"]
+
+
+def read_workflow(directory):
+    path = Path(directory).expanduser() / "workflow.json"
+    if not path.exists():
+        return path, {}
+    try:
+        return path, json.loads(path.read_text())
+    except json.JSONDecodeError as e:
+        raise BoardError(f"invalid JSON in {path}: {e}")
+
+
+def slug_of_remote(directory):
+    url = execute(["git", "-C", str(Path(directory).expanduser()), "remote", "get-url", "origin"])
+    found = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url.strip())
+    if not found:
+        raise BoardError(f"unreadable origin remote in {directory}")
+    return found.group(1)
+
+
+def queue_repo(directory, workflow):
+    return workflow.get("queue") or slug_of_remote(directory)
+
+
+def code_repos(workflow, queue):
+    return list((workflow.get("repos") or {}).values()) or [queue]
+
+
+def url_parts(url):
+    found = re.match(r"https://github\.com/(users|orgs)/([^/]+)/projects/(\d+)", url or "")
+    if not found:
+        raise BoardError(f"invalid Project URL: {url}")
+    return ("user" if found.group(1) == "users" else "organization"), found.group(2), int(found.group(3))
+
+
+PROJECT_QUERY = """
+query($owner: String!, $number: Int!) {
+  %s(login: $owner) {
+    projectV2(number: $number) {
+      id
+      field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+    }
+  }
+}"""
+
+
+class Board:
+    def __init__(self, url):
+        kind, owner, number = url_parts(url)
+        data = graphql(PROJECT_QUERY % kind, owner=owner, number=number)
+        project = (data.get(kind) or {}).get("projectV2")
+        if not project:
+            raise BoardError(f"Project not found: {url}")
+        field = project.get("field")
+        if not field:
+            raise BoardError(f"Project {url} has no single-select Status field")
+        self.id = project["id"]
+        self.field = field["id"]
+        options = {o["name"]: o["id"] for o in field["options"]}
+        missing = [c for c in COLUMNS if c not in options]
+        if missing:
+            raise BoardError(f"Status of Project {url} is missing the options: {', '.join(missing)}")
+        self.options = options
+
+    def open_items(self, queue):
+        page_query = """
+query($id: ID!, $after: String) {
+  node(id: $id) { ... on ProjectV2 { items(first: 100, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+            content { ... on Issue { number repository { nameWithOwner } } } } } } }
+}"""
+        numbers, after = [], None
+        while True:
+            variables = {"id": self.id}
+            if after:
+                variables["after"] = after
+            items = graphql(page_query, **variables)["node"]["items"]
+            for item in items["nodes"]:
+                content = item.get("content") or {}
+                status = (item.get("fieldValueByName") or {}).get("name")
+                if content.get("number") and content["repository"]["nameWithOwner"].lower() == queue.lower() and status != "Done":
+                    numbers.append(content["number"])
+            if not items["pageInfo"]["hasNextPage"]:
+                return numbers
+            after = items["pageInfo"]["endCursor"]
+
+    def place(self, issue_id, current_item):
+        if current_item:
+            return current_item
+        data = graphql(
+            "mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }",
+            p=self.id, c=issue_id,
+        )
+        return data["addProjectV2ItemById"]["item"]["id"]
+
+    def write(self, item, name):
+        graphql(
+            "mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: "
+            "{projectId: $p, itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }",
+            p=self.id, i=item, f=self.field, o=self.options[name],
+        )
+
+
+ISSUE_QUERY = """
+query($owner: String!, $name: String!, $n: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $n) {
+    id state
+    labels(first: 50) { nodes { name } }
+    assignees(first: 20) { nodes { login } }
+    closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { state } }
+    projectItems(first: 20) { nodes { id project { id }
+      fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }
+  } }
+}"""
+
+
+def sync_issue(board, queue, repos, login, n):
+    owner, name = queue.split("/", 1)
+    data = graphql(ISSUE_QUERY, owner=owner, name=name, n=n)["repository"]["issue"]
+    if not data:
+        raise BoardError(f"issue {queue}#{n} does not exist")
+    if any(l["name"] == LABEL_OFF_BOARD for l in data["labels"]["nodes"]):
+        return None
+    prs = list(data["closedByPullRequestsReferences"]["nodes"])
+    for repo in repos:
+        prs += gh_json("pr", "list", "-R", repo, "--head", f"queue/{n}", "--state", "all", "--json", "state") or []
+    issue = {
+        "state": data["state"],
+        "labels": [l["name"] for l in data["labels"]["nodes"]],
+        "assignees": [a["login"] for a in data["assignees"]["nodes"]],
+    }
+    target = column(issue, login, prs)
+    mine = next((i for i in data["projectItems"]["nodes"] if i["project"]["id"] == board.id), None)
+    current = ((mine or {}).get("fieldValueByName") or {}).get("name")
+    if current == target:
+        return None
+    item = board.place(data["id"], mine and mine["id"])
+    board.write(item, target)
+    return f"#{n}: {current or 'off board'} -> {target}"
+
+
+def cmd_sync(directory, numbers):
+    _, workflow = read_workflow(directory)
+    url = workflow.get("board")
+    if not url:
+        return 0
+    queue = queue_repo(directory, workflow)
+    board = Board(url)
+    login = execute(["gh", "api", "user", "--jq", ".login"]).strip()
+    if not numbers:
+        open_issues = gh_json("issue", "list", "-R", queue, "--state", "open", "--json", "number", "--limit", "1000") or []
+        numbers = sorted({i["number"] for i in open_issues} | set(board.open_items(queue)))
+    repos = code_repos(workflow, queue)
+    for n in numbers:
+        change = sync_issue(board, queue, repos, login, n)
+        if change:
+            print(f"board: {change}")
+    return 0
+
+
+def owner_id(login):
+    data = graphql("query($l: String!) { repositoryOwner(login: $l) { id } }", l=login)
+    if not data.get("repositoryOwner"):
+        raise BoardError(f"account {login} not found")
+    return data["repositoryOwner"]["id"]
+
+
+def cmd_create(directory):
+    if TEMPLATE is None:
+        raise BoardError("no template board: run `board template` and record its number in TEMPLATE")
+    path, workflow = read_workflow(directory)
+    if workflow.get("board"):
+        raise BoardError(f"{path} already has a board: {workflow['board']}")
+    queue = queue_repo(directory, workflow)
+    owner, name = queue.split("/", 1)
+    template = graphql(
+        "query($l: String!, $n: Int!) { user(login: $l) { projectV2(number: $n) { id } } }",
+        l=TEMPLATE_OWNER, n=TEMPLATE,
+    )["user"]["projectV2"]
+    if not template:
+        raise BoardError(f"board template {TEMPLATE_OWNER}#{TEMPLATE} not found")
+    copy = graphql(
+        "mutation($p: ID!, $o: ID!, $t: String!) { copyProjectV2(input: {projectId: $p, ownerId: $o, title: $t, "
+        "includeDraftIssues: false}) { projectV2 { id url } } }",
+        p=template["id"], o=owner_id(owner), t=name,
+    )["copyProjectV2"]["projectV2"]
+    repo_id = graphql("query($d: String!, $n: String!) { repository(owner: $d, name: $n) { id } }", d=owner, n=name)["repository"]["id"]
+    graphql(
+        "mutation($p: ID!, $r: ID!) { linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }",
+        p=copy["id"], r=repo_id,
+    )
+    labels = {l["name"] for l in gh_json("label", "list", "-R", queue, "--json", "name", "--limit", "500") or []}
+    if LABEL_INVESTIGATING not in labels:
+        execute(["gh", "label", "create", LABEL_INVESTIGATING, "-R", queue, "--color", "8250df",
+                  "--description", "In discussion or brainstorming"])
+    workflow["board"] = copy["url"]
+    path.write_text(json.dumps(workflow, indent=2, ensure_ascii=False) + "\n")
+    print(f"board: board {copy['url']} created and recorded in {path}")
+    return 0
+
+
+def cmd_template():
+    project = graphql(
+        "mutation($o: ID!, $t: String!) { createProjectV2(input: {ownerId: $o, title: $t}) { projectV2 { id number url "
+        "field(name: \"Status\") { ... on ProjectV2SingleSelectField { id } } } } }",
+        o=owner_id(TEMPLATE_OWNER), t=TEMPLATE_TITLE,
+    )["createProjectV2"]["projectV2"]
+    options = ", ".join(
+        f'{{name: {json.dumps(name, ensure_ascii=False)}, color: {color}, description: ""}}' for name, color in zip(COLUMNS, COLORS)
+    )
+    graphql(
+        "mutation($f: ID!) { updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: [%s]}) { projectV2Field { __typename } } }" % options,
+        f=project["field"]["id"],
+    )
+    print(f"board: template {project['url']} (number {project['number']})")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="board", description="GitHub Projects board per repo.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sync = sub.add_parser("sync", help="write the computed column of each issue to the board")
+    sync.add_argument("dir")
+    sync.add_argument("numbers", nargs="*", type=int, metavar="N")
+    sync.add_argument("--from-queue", action="store_true", help="turn errors into warnings and exit 0")
+    sub.add_parser("create", help="copy the template board to the repo and record it in workflow.json").add_argument("dir")
+    sub.add_parser("template", help="create the template board with the seven columns")
+    args = ap.parse_args(argv)
+    try:
+        if args.command == "sync":
+            return cmd_sync(args.dir, args.numbers)
+        if args.command == "create":
+            return cmd_create(args.dir)
+        return cmd_template()
+    except BoardError as e:
+        if getattr(args, "from_queue", False):
+            print(f"board: warning: {e}")
+            return 0
+        print(f"board: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

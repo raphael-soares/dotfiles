@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""Issue queue loop: takes the next ready issue, runs the executor session, waits for CI, then merges or hands over to the owner."""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+EXECUTOR_MODEL = "@task"
+RUN_CAP = ("10", "90m")
+FIX_CAP = ("5", "45m")
+RED_ROUNDS = 2
+CI_DEADLINE = 2700
+
+LABEL_READY = "ready-for-agent"
+LABEL_IN_PROGRESS = "in-progress"
+MARKER_PREFIX = "<!-- queue:"
+MARKER_OWNER = "<!-- queue:owner -->"
+MARKER_QUESTION = "<!-- queue:question -->"
+NEXT_SEARCH = f"is:open label:{LABEL_READY} -is:blocked"
+ISSUE_FIELDS = "number,title,milestone,body,assignees,comments"
+
+AWS_VARS_REMOVED = ("AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+AWS_VARS_EMPTY = ("AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE")
+
+GREEN, FIX, RETRY, REEVALUATE, OWNER = "green", "fix", "retry", "reevaluate", "owner"
+
+RUN_PROMPT_HEADER = """\
+You are the executor session for issue {queue}#{n}. Read the whole issue: gh issue view {n} -R {queue} --comments.
+Worktrees ready on branch queue/{n}: {list}."""
+
+RUN_PROMPT_BODY = """\
+Do only what the issue asks. If you want to add anything beyond the request, or must decide a database schema, an API contract, a permission, a money rule, or deviate from the spec: comment the question on the issue, with the first line <!-- queue:question -->, and finish without opening a PR.
+While working, run only the "fast" command from the workflow.json of each repository.
+When done: commit, git push -u origin queue/{n}, and in each repository you touched gh pr create --base {integration} --head queue/{n}, with the body in the format of the Delivery section of the rules and the line "Part of {queue}#{n}". Do not wait for CI and do not merge. Finish."""
+
+RESUME_PROMPT = """\
+Issue {queue}#{n} already has work started in the worktrees {list}. Read the issue with its comments, git log origin/{integration}..HEAD and git status in each worktree, and continue where it stopped. The same rules as the run session apply: {body}."""
+
+FIX_PROMPT = """\
+PR {repo}#{pr} of issue {queue}#{n} went red. Wait output: {file}. Fix the cause, run the "fast" command and the test that failed, commit and push. Do not wait for CI. If the failure does not come from your diff (broken dev branch, infrastructure), comment on the PR with the evidence and finish without changing code."""
+
+
+class QueueError(Exception):
+    pass
+
+
+@dataclass
+class Repo:
+    name: str
+    slug: str
+    path: Path
+
+
+def next_key(issue):
+    milestone = issue.get("milestone")
+    title = milestone["title"] if milestone else None
+    prefix = re.match(r"^\s*\[(\d+(?:\.\d+)*)\]", issue.get("title") or "")
+    numbers = tuple(int(p) for p in prefix.group(1).split(".")) if prefix else None
+    return (title is None, title or "", numbers is None, numbers or (), issue["number"])
+
+
+def sort_queue(issues):
+    return sorted(issues, key=next_key)
+
+
+def repos_of_issue(body):
+    found = re.search(r"^\s*\**Repos:\**\s*(.+?)\s*$", body or "", re.M)
+    if not found:
+        return None
+    names = []
+    for part in re.split(r"[,|]", found.group(1)):
+        part = part.strip()
+        if part and part not in names:
+            names.append(part)
+    return names
+
+
+def invalid_repos_reason(names, repos):
+    if not names:
+        return "the issue has no `Repos:` line with at least one repository"
+    outside = [n for n in names if n not in repos]
+    if outside:
+        return f"`Repos:` names {', '.join(outside)}, which is not in workflow.json (repos: {', '.join(repos)})"
+    return None
+
+
+def decide_ci(code, fixes_done, retries_done):
+    if code == 0:
+        return GREEN
+    if code == 1:
+        return FIX if fixes_done < RED_ROUNDS else OWNER
+    if code == 2:
+        return RETRY if retries_done == 0 else OWNER
+    if code == 5:
+        return REEVALUATE
+    return OWNER
+
+
+def last_body(comments):
+    return ((comments[-1].get("body") or "") if comments else "").lstrip()
+
+
+def owner_replied(assignees, login, comments):
+    if login not in assignees or not comments:
+        return False
+    return not last_body(comments).startswith(MARKER_PREFIX)
+
+
+def session_asked_owner(comments):
+    return last_body(comments).startswith(MARKER_QUESTION)
+
+
+def all_merged(prs):
+    return bool(prs) and all(pr.get("state") == "MERGED" for pr in prs)
+
+
+def closes_empty_milestone(milestone):
+    return bool(milestone) and not (milestone.get("title") or "").startswith("00.")
+
+
+def session_env(env):
+    new = {k: v for k, v in env.items() if k not in AWS_VARS_REMOVED}
+    for k in AWS_VARS_EMPTY:
+        new[k] = "/dev/null"
+    return new
+
+
+def seconds(duration):
+    found = re.fullmatch(r"(\d+)([smh]?)", duration)
+    if not found:
+        raise QueueError(f"invalid duration: {duration}")
+    return int(found.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[found.group(2)]
+
+
+def slug_of_remote(url):
+    found = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url.strip())
+    return found.group(1) if found else None
+
+
+def integration_text(integ):
+    values = sorted(set(integ.values()))
+    if len(values) == 1:
+        return values[0]
+    return "the base of each repository in the list (" + ", ".join(f"{k}: {v}" for k, v in integ.items()) + ")"
+
+
+def worktree_list(items):
+    return "; ".join(f"{path} ({slug}, base {base})" for path, slug, base in items)
+
+
+def run_prompt(queue, n, items, integ):
+    header = RUN_PROMPT_HEADER.format(queue=queue, n=n, list=worktree_list(items))
+    body = RUN_PROMPT_BODY.format(queue=queue, n=n, integration=integration_text(integ))
+    return f"{header}\n{body}"
+
+
+def resume_prompt(queue, n, items, integ):
+    body = RUN_PROMPT_BODY.format(queue=queue, n=n, integration=integration_text(integ)).rstrip(".")
+    return RESUME_PROMPT.format(
+        queue=queue, n=n, list=worktree_list(items), integration=integration_text(integ), body=body
+    )
+
+
+def waiting_on(assignees, login, prs, comments):
+    if all_merged(prs):
+        return "close: all PRs merged"
+    if login in assignees:
+        if owner_replied(assignees, login, comments):
+            return "owner replied: resumes on the next `queue run`"
+        lines = last_body(comments).splitlines()
+        return "owner: " + (lines[-1] if lines else "no comment")
+    open_prs = [pr for pr in prs if pr.get("state") == "OPEN"]
+    if open_prs:
+        return "CI and merge by the queue"
+    return "session running or stuck"
+
+
+def read_json(path):
+    try:
+        return json.loads(Path(path).read_text())
+    except FileNotFoundError:
+        raise QueueError(f"{path} does not exist")
+    except json.JSONDecodeError as e:
+        raise QueueError(f"invalid JSON in {path}: {e}")
+
+
+def execute(cmd, cwd=None, env=None, stdin=None, timeout=120):
+    try:
+        return subprocess.run(
+            cmd, cwd=cwd, env=env, input=stdin, capture_output=True, text=True, timeout=timeout
+        )
+    except FileNotFoundError:
+        raise QueueError(f"command not found: {cmd[0]}")
+    except subprocess.TimeoutExpired:
+        raise QueueError(f"timed out: {shlex.join(cmd)}")
+
+
+def log(msg):
+    print(f"queue: {msg}", flush=True)
+
+
+def sibling_tool(name):
+    beside = Path(__file__).resolve().parent / name
+    return str(beside) if beside.exists() else (shutil.which(name) or name)
+
+
+class Project:
+    def __init__(self, directory):
+        self.dir = Path(directory).expanduser().absolute()
+        self.workflow = read_json(self.dir / "workflow.json")
+        self.queue = self.workflow.get("queue")
+        if not self.queue or "/" not in self.queue:
+            raise QueueError(f"{self.dir}/workflow.json has no `queue` field in owner/repo format")
+        repos = self.workflow.get("repos")
+        if repos:
+            self.repos = {name: Repo(name, slug, self.dir / name) for name, slug in repos.items()}
+        else:
+            r = execute(["git", "-C", str(self.dir), "remote", "get-url", "origin"])
+            slug = slug_of_remote(r.stdout) if r.returncode == 0 else None
+            if not slug:
+                raise QueueError(f"{self.dir}/workflow.json has no `repos` and there is no readable origin remote")
+            self.repos = {self.dir.name: Repo(self.dir.name, slug, self.dir)}
+        self.gh_cwd = next(iter(self.repos.values())).path
+
+    def integration(self, name):
+        repo_workflow = self.repos[name].path / "workflow.json"
+        source = self.workflow
+        if repo_workflow.exists():
+            source = read_json(repo_workflow)
+        value = source.get("integration")
+        if not value:
+            raise QueueError(
+                f"no `integration` for {name}: {repo_workflow} needs that field "
+                f"(or the field in the project workflow.json)"
+            )
+        return value
+
+    def worktree(self, repo, n):
+        return Path.home() / ".workmux" / repo.name / f"queue-{n}"
+
+
+class Queue:
+    def __init__(self, project, dry_run=False):
+        self.p = project
+        self.dry_run = dry_run
+        self._login = None
+
+    def gh(self, *args, stdin=None):
+        r = execute(["gh", *args], cwd=self.p.gh_cwd, stdin=stdin, timeout=90)
+        if r.returncode != 0:
+            raise QueueError(f"gh {' '.join(args[:3])} failed: {(r.stderr or r.stdout).strip()}")
+        return r.stdout
+
+    def gh_json(self, *args):
+        out = self.gh(*args)
+        return json.loads(out) if out.strip() else None
+
+    def mutate(self, cmd, cwd=None, stdin=None, descr=None):
+        descr = descr or shlex.join(cmd)
+        if self.dry_run:
+            print(f"[dry-run] {descr}", flush=True)
+            return ""
+        log(descr)
+        cwd = cwd or (self.p.gh_cwd if cmd[0] == "gh" else None)
+        r = execute(cmd, cwd=cwd, stdin=stdin, timeout=300)
+        if r.returncode != 0:
+            raise QueueError(f"{descr} failed: {(r.stderr or r.stdout).strip()}")
+        return r.stdout
+
+    def login(self):
+        if self._login is None:
+            self._login = self.gh("api", "user", "--jq", ".login").strip()
+        return self._login
+
+    def logins(self, issue):
+        return [a["login"] for a in issue.get("assignees") or []]
+
+    def list_issues(self, *filters):
+        return self.gh_json(
+            "issue", "list", "-R", self.p.queue, "--json", ISSUE_FIELDS, "--limit", "100", *filters
+        ) or []
+
+    def prs_of_issue(self, n, repos, state="all"):
+        found = []
+        for r in repos:
+            prs = self.gh_json(
+                "pr", "list", "-R", r.slug, "--head", f"queue/{n}", "--state", state,
+                "--json", "number,url,state,headRefName", "--limit", "20",
+            ) or []
+            for pr in prs:
+                pr["repo"] = r
+                found.append(pr)
+        return found
+
+    def work_repos(self, issue):
+        names = repos_of_issue(issue.get("body")) or []
+        valid = [self.p.repos[n] for n in names if n in self.p.repos]
+        return valid or list(self.p.repos.values())
+
+    def next_issue(self, exclude=()):
+        found = self.list_issues("--search", NEXT_SEARCH)
+        return next(iter(sort_queue([i for i in found if i["number"] not in exclude])), None)
+
+    def hand_to_owner(self, issue, reason, remove_ready=False):
+        n = str(issue["number"])
+        reason = " ".join(reason.split())
+        args = ["gh", "issue", "edit", n, "-R", self.p.queue, "--add-assignee", self.login()]
+        if remove_ready:
+            args += ["--remove-label", LABEL_READY]
+        self.mutate(args)
+        self.mutate(["gh", "issue", "comment", n, "-R", self.p.queue, "--body", f"{MARKER_OWNER}\n{reason}"])
+        self.board(n)
+
+    def board(self, n):
+        cmd = [sibling_tool("board"), "sync", str(self.p.dir), str(n), "--from-queue"]
+        if self.dry_run:
+            print(f"[dry-run] {shlex.join(cmd)}", flush=True)
+            return
+        try:
+            r = execute(cmd, timeout=300)
+        except QueueError as e:
+            log(f"warning: board: {e}")
+            return
+        out = (r.stdout + r.stderr).strip()
+        if out:
+            log(out)
+
+    def sweep(self, closed_handled):
+        resume = []
+        for issue in self.list_issues("--label", LABEL_IN_PROGRESS):
+            n = issue["number"]
+            if n in closed_handled:
+                continue
+            prs = self.prs_of_issue(n, self.work_repos(issue))
+            if all_merged(prs):
+                self.close(issue, prs)
+                closed_handled.add(n)
+            elif owner_replied(self.logins(issue), self.login(), issue.get("comments") or []):
+                resume.append(issue)
+        return resume
+
+    def close(self, issue, prs):
+        n = str(issue["number"])
+        repos = self.work_repos(issue)
+        listing = "\n".join(f"- {pr['repo'].slug}#{pr['number']}: {pr['url']}" for pr in prs)
+        edit = ["gh", "issue", "edit", n, "-R", self.p.queue, "--remove-label", LABEL_IN_PROGRESS]
+        if self.logins(issue):
+            edit += ["--remove-assignee", ",".join(self.logins(issue))]
+        self.mutate(edit)
+        self.mutate(["gh", "issue", "close", n, "-R", self.p.queue, "--comment", f"PRs merged:\n{listing}"])
+        for r in repos:
+            self.remove_worktree(r, issue["number"])
+        milestone = issue.get("milestone")
+        if closes_empty_milestone(milestone):
+            self.close_empty_milestone(milestone["number"])
+        self.board(issue["number"])
+
+    def remove_worktree(self, repo, n):
+        path = self.p.worktree(repo, n)
+        branch = f"queue/{n}"
+        try:
+            if path.exists():
+                self.mutate(["git", "-C", str(repo.path), "worktree", "remove", "--force", str(path)])
+            exists = execute(["git", "-C", str(repo.path), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
+            if exists.returncode == 0:
+                self.mutate(["git", "-C", str(repo.path), "branch", "-D", branch])
+        except QueueError as e:
+            log(f"warning: worktree cleanup for {repo.name} incomplete: {e}")
+
+    def close_empty_milestone(self, number):
+        open_issues = int(self.gh("api", f"repos/{self.p.queue}/milestones/{number}", "--jq", ".open_issues").strip())
+        if self.dry_run:
+            open_issues -= 1
+        if open_issues == 0:
+            self.mutate(["gh", "api", "-X", "PATCH", f"repos/{self.p.queue}/milestones/{number}", "-f", "state=closed"])
+
+    def ensure_worktrees(self, n, repos, integ):
+        items = []
+        for r in repos:
+            path = self.p.worktree(r, n)
+            branch = f"queue/{n}"
+            if not r.path.is_dir():
+                raise QueueError(f"repository of {r.name} does not exist at {r.path}")
+            self.mutate(["git", "-C", str(r.path), "fetch", "origin"])
+            if path.exists():
+                log(f"reusing worktree {path}")
+            else:
+                if not self.dry_run:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                local = execute(["git", "-C", str(r.path), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
+                if local.returncode == 0:
+                    cmd = ["git", "-C", str(r.path), "worktree", "add", str(path), branch]
+                else:
+                    cmd = ["git", "-C", str(r.path), "worktree", "add", "-b", branch, str(path), f"origin/{integ[r.name]}"]
+                self.mutate(cmd)
+            items.append((str(path), r.slug, integ[r.name]))
+        return items
+
+    def session(self, kind, n, cwd, model, cap, prompt):
+        cmd = ["omp", "-p", "--cwd", str(cwd), "--model", model, "--max-cost", cap[0], "--max-time", cap[1], "--auto-approve",
+               "--append-system-prompt", str(Path.home() / ".dotfiles/ai/.omp/no-human.md")]
+        if self.dry_run:
+            print(f"[dry-run] {kind} session: {shlex.join(cmd)} <prompt>", flush=True)
+            print("\n".join("    " + line for line in prompt.splitlines()), flush=True)
+            return 0, ""
+        folder = Path(cwd) / ".scratch"
+        folder.mkdir(exist_ok=True)
+        base = folder / f"queue-{n}-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
+        out_path, err_path = Path(f"{base}.log"), Path(f"{base}.err")
+        log(f"{kind} session for issue #{n} in {cwd} (output in {out_path})")
+        started = time.monotonic()
+        with out_path.open("w") as fo, err_path.open("w") as fe:
+            try:
+                rc = subprocess.run(
+                    [*cmd, prompt], cwd=cwd, env=session_env(os.environ), stdin=subprocess.DEVNULL,
+                    stdout=fo, stderr=fe, timeout=seconds(cap[1]) + 600,
+                ).returncode
+            except FileNotFoundError:
+                raise QueueError("command not found: omp")
+            except subprocess.TimeoutExpired:
+                rc = 124
+        log(f"{kind} session for issue #{n} ended with code {rc} after {int(time.monotonic() - started)}s")
+        return rc, out_path.read_text()
+
+    def wait_for_ci(self, n, pr, repo, path):
+        fixes = retries = 0
+        file = Path(path) / ".scratch" / f"queue-{n}-ci.txt"
+        file.parent.mkdir(exist_ok=True)
+        label = f"{repo.slug}#{pr['number']}"
+        while True:
+            log(f"waiting for CI of {label}")
+            with file.open("w") as f:
+                rc = subprocess.run(
+                    [sibling_tool("pr-watch"), repo.slug, str(pr["number"]), "--deadline", str(CI_DEADLINE), "--no-notify"],
+                    stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=path,
+                ).returncode
+            result = next(
+                (l for l in reversed(file.read_text().splitlines()) if l.startswith("RESULT:")), f"pr-watch exited {rc}"
+            )
+            log(f"{label}: {result}")
+            action = decide_ci(rc, fixes, retries)
+            if action == GREEN:
+                return GREEN, None
+            if action == REEVALUATE:
+                return REEVALUATE, f"{label} was closed or merged while waiting"
+            if action == FIX:
+                fixes += 1
+                prompt = FIX_PROMPT.format(repo=repo.slug, pr=pr["number"], queue=self.p.queue, n=n, file=file)
+                self.session("fix", n, path, EXECUTOR_MODEL, FIX_CAP, prompt)
+                continue
+            if action == RETRY:
+                retries += 1
+                if not self.rerun_failed_runs(repo, pr["number"]):
+                    return OWNER, f"CI of {label} had an infrastructure failure and there is no failed run to rerun. {result}"
+                continue
+            if rc == 1:
+                return OWNER, f"CI of {label} stayed red after {fixes} fixes. {result}"
+            if rc == 2:
+                return OWNER, f"CI of {label} failed on infrastructure again after the rerun. {result}"
+            return OWNER, f"CI of {label} ended without a green result. {result}"
+
+    def rerun_failed_runs(self, repo, number):
+        sha = self.gh("pr", "view", str(number), "-R", repo.slug, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+        ids = self.gh(
+            "api", f"repos/{repo.slug}/actions/runs?head_sha={sha}&per_page=30", "--jq",
+            '.workflow_runs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id',
+        ).split()
+        for run in ids:
+            self.mutate(["gh", "run", "rerun", run, "--failed", "-R", repo.slug])
+        return bool(ids)
+
+    def process(self, issue, resumed):
+        n = issue["number"]
+        names = repos_of_issue(issue.get("body"))
+        if not names and len(self.p.repos) == 1 and not self.p.workflow.get("repos"):
+            names = list(self.p.repos)
+        reason = invalid_repos_reason(names, self.p.repos)
+        if reason:
+            self.hand_to_owner(issue, reason, remove_ready=not resumed)
+            return
+        repos = [self.p.repos[name] for name in names]
+        integ = {r.name: self.p.integration(r.name) for r in repos}
+        if resumed:
+            if self.logins(issue):
+                self.mutate(["gh", "issue", "edit", str(n), "-R", self.p.queue, "--remove-assignee", ",".join(self.logins(issue))])
+        else:
+            self.mutate([
+                "gh", "issue", "edit", str(n), "-R", self.p.queue,
+                "--add-label", LABEL_IN_PROGRESS, "--remove-label", LABEL_READY,
+            ])
+        self.board(n)
+        items = self.ensure_worktrees(n, repos, integ)
+        first = Path(items[0][0])
+        resume = resume_prompt(self.p.queue, n, items, integ)
+        opening = resume if resumed else run_prompt(self.p.queue, n, items, integ)
+        rc, _ = self.session("resume" if resumed else "run", n, first, EXECUTOR_MODEL, RUN_CAP, opening)
+        if self.dry_run:
+            log(f"[dry-run] from here on the queue depends on the result of the session for issue #{n}")
+            return
+        if rc != 0:
+            rc, _ = self.session("resume", n, first, EXECUTOR_MODEL, RUN_CAP, resume)
+            if rc != 0:
+                self.hand_to_owner(issue, f"the executor session exited with code {rc} twice")
+                return
+        open_prs = self.prs_of_issue(n, repos, "open")
+        if not open_prs:
+            comments = self.issue_comments(n)
+            if session_asked_owner(comments):
+                self.mutate(["gh", "issue", "edit", str(n), "-R", self.p.queue, "--add-assignee", self.login()])
+                self.board(n)
+            else:
+                self.hand_to_owner(issue, "session ended without a PR")
+            return
+        self.board(n)
+        for pr in open_prs:
+            repo = pr["repo"]
+            result, reason = self.wait_for_ci(n, pr, repo, self.p.worktree(repo, n))
+            if result == REEVALUATE:
+                if self.close_if_merged(issue, repos):
+                    return
+                self.hand_to_owner(issue, reason)
+                return
+            if result == OWNER:
+                self.hand_to_owner(issue, reason)
+                return
+        self.finish(issue, repos)
+
+    def issue_comments(self, n):
+        found = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "comments")
+        return (found or {}).get("comments") or []
+
+    def close_if_merged(self, issue, repos):
+        prs = self.prs_of_issue(issue["number"], repos)
+        if all_merged(prs):
+            self.close(issue, prs)
+            return True
+        return False
+
+    def finish(self, issue, repos):
+        n = issue["number"]
+        open_prs = self.prs_of_issue(n, repos, "open")
+        if not open_prs:
+            if self.close_if_merged(issue, repos):
+                return
+            self.hand_to_owner(issue, "no open PR to merge")
+            return
+        for pr in open_prs:
+            label = f"{pr['repo'].slug}#{pr['number']}"
+            try:
+                self.mutate(["gh", "pr", "merge", str(pr["number"]), "-R", pr["repo"].slug, "--merge", "--delete-branch"])
+            except QueueError as e:
+                state = self.gh("pr", "view", str(pr["number"]), "-R", pr["repo"].slug, "--json", "state", "--jq", ".state").strip()
+                if state != "MERGED":
+                    self.hand_to_owner(issue, f"merge of {label} failed: {e}")
+                    return
+                log(f"warning: {label} merged, but gh complained: {e}")
+        self.board(n)
+
+    def run(self, maximum):
+        handled, closed, done = set(), set(), 0
+        while True:
+            resume = [i for i in self.sweep(closed) if i["number"] not in handled]
+            if maximum is not None and done >= maximum:
+                log(f"limit of {maximum} issue(s) reached")
+                return 0
+            if resume:
+                issue, resumed = resume[0], True
+            else:
+                issue, resumed = self.next_issue(handled), False
+            if issue is None:
+                log("no next ready issue")
+                return 0
+            handled.add(issue["number"])
+            done += 1
+            log(f"{'resuming' if resumed else 'taking'} #{issue['number']}: {issue['title']}")
+            self.process(issue, resumed)
+
+    def status(self):
+        login = self.login()
+        print("in progress:")
+        in_progress = self.list_issues("--label", LABEL_IN_PROGRESS)
+        for issue in in_progress:
+            prs = self.prs_of_issue(issue["number"], self.work_repos(issue))
+            waiting = waiting_on(self.logins(issue), login, prs, issue.get("comments") or [])
+            print(f"  #{issue['number']} {issue['title']} -> {waiting}")
+        if not in_progress:
+            print("  none")
+        print(f"assigned to {login}:")
+        empty = True
+        for issue in self.gh_json("issue", "list", "-R", self.p.queue, "--assignee", login, "--json", "number,title,url", "--limit", "100") or []:
+            print(f"  issue #{issue['number']} {issue['title']} {issue['url']}")
+            empty = False
+        for r in self.p.repos.values():
+            for pr in self.gh_json("pr", "list", "-R", r.slug, "--assignee", login, "--json", "number,title,url", "--limit", "100") or []:
+                print(f"  PR {r.slug}#{pr['number']} {pr['title']} {pr['url']}")
+                empty = False
+        if empty:
+            print("  nothing")
+
+
+def drift(project):
+    try:
+        r = subprocess.run([sibling_tool("workflow-drift"), str(project.dir)], capture_output=True, text=True, timeout=120)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as e:
+        log(f"workflow-drift unavailable ({type(e).__name__}), continuing")
+        return
+    print((r.stdout + r.stderr).rstrip() or "workflow-drift: no findings", flush=True)
+
+
+def lock(project):
+    owner, repo = project.queue.split("/", 1)
+    folder = Path.home() / ".cache" / "queue"
+    folder.mkdir(parents=True, exist_ok=True)
+    file = (folder / f"{owner}-{repo}.lock").open("a+")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        file.close()
+        return None
+    return file
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="queue", description="GitHub issue queue loop.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("next", help="print the next ready issue or exit 1").add_argument("dir")
+    sub.add_parser("status", help="issues in progress and what they wait for, plus what is with the owner").add_argument("dir")
+    run = sub.add_parser("run", help="run the loop")
+    run.add_argument("dir")
+    run.add_argument("--one", action="store_true", help="process a single issue")
+    run.add_argument("--max", type=int, metavar="N", help="process at most N issues")
+    run.add_argument("--dry-run", action="store_true", help="print the actions without changing anything")
+    args = ap.parse_args(argv)
+    try:
+        project = Project(args.dir)
+        queue = Queue(project, dry_run=getattr(args, "dry_run", False))
+        if args.command == "next":
+            issue = queue.next_issue()
+            if issue is None:
+                print("no next ready issue")
+                return 1
+            milestone = (issue.get("milestone") or {}).get("title", "no milestone")
+            print(f"#{issue['number']} [{milestone}] {issue['title']}")
+            return 0
+        if args.command == "status":
+            queue.status()
+            return 0
+        held = lock(project)
+        if held is None:
+            print(f"queue: an executor is already running for {project.queue}", file=sys.stderr)
+            return 1
+        drift(project)
+        return queue.run(1 if args.one else args.max)
+    except QueueError as e:
+        print(f"queue: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

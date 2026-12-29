@@ -31,7 +31,7 @@ for f in .bashrc .bash_profile .profile .config/environment.d/99-session.conf .c
   .config/fastfetch/config.jsonc \
   .claude/CLAUDE.md .claude/settings.json .claude/skills .claude/hooks/rtk-rewrite.sh \
   .omp/agent/AGENTS.md .omp/agent/config.yml .omp/agent/skills .omp/agent/extensions \
-  .omp/agent/rules .omp/agent/prompts .omp/agent/themes .local/bin/fila \
+  .omp/agent/rules .omp/agent/prompts .omp/agent/themes .local/bin/queue \
   .config/fontconfig/conf.d/50-fonts.conf .local/share/applications/zapfast.desktop \
   .local/share/icons/hicolor/scalable/apps/whatsapp.svg \
   .config/wireplumber/wireplumber.conf.d/53-bluetooth-a2dp-only.conf \
@@ -43,7 +43,7 @@ for d in .omp/agent .claude .claude/hooks .local/bin .config/ghostty .config/syn
   .config/wireplumber/wireplumber.conf.d; do
   real_dir "$d"
 done
-[[ -f $H/.claude/skills/discussao/SKILL.md ]] || fail ".claude/skills does not reach the skills"
+[[ -f $H/.claude/skills/discussion/SKILL.md ]] || fail ".claude/skills does not reach the skills"
 
 hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .config/noctalia-plugins/hypr-remote .local/bin/screenshot
@@ -56,7 +56,7 @@ hypr_shared=(.config/hypr .config/xdg-desktop-portal/hyprland-portals.conf
   .config/wireplumber/wireplumber.conf.d/60-no-hdmi-audio.conf
   .local/share/wireplumber/scripts/voice-default-channel.lua)
 [[ ! -e $H/.config/noctalia-plugins/hypr-shots ]] || fail "the old screenshot plugin is still deployed"
-laptop_only=(.local/bin/vpn .local/bin/omp-agendado-work .omp/overlays
+laptop_only=(.local/bin/vpn .local/bin/omp-scheduled-work .omp/overlays
   .config/shell/rc.d/work.sh)
 desktop_only=(.config/media/compose.yaml .config/media/configarr .local/bin/media-deploy .local/bin/media-compose
   .config/autostart/io.github.raphael_soares.seedfast.desktop .config/systemd/user/configarr.timer .config/systemd/user/configarr.service

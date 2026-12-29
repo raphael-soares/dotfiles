@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# jdtls do nvim-java para o omp, com Lombok e workspace separado do nvim.
+# nvim-java jdtls for omp, with Lombok and a workspace separate from nvim.
 set -euo pipefail
 
 base="$HOME/.local/share/nvim/nvim-java/packages"
@@ -8,7 +8,7 @@ mais_novo() {
   local achado
   achado=$(ls -d $1 2>/dev/null | sort -V | tail -1) || true
   if [[ -z "$achado" ]]; then
-    echo "omp-jdtls: $2 não encontrado em $base (abra o nvim num projeto Java para o nvim-java instalar)" >&2
+    echo "omp-jdtls: $2 not found in $base (open nvim in a Java project so nvim-java installs it)" >&2
     exit 1
   fi
   printf %s "${achado%/}"

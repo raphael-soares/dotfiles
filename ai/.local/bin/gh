@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Escolhe a conta do gh pelo dono do repositório (-R/--repo ou o remote origin).
-# O helper de credencial do git chama /usr/bin/gh direto e não passa por aqui.
+# Picks the gh account from the repo owner (-R/--repo or the origin remote).
+# The git credential helper calls /usr/bin/gh directly and does not go through here.
 
 real=/usr/bin/gh
 

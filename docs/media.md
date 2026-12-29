@@ -117,7 +117,7 @@ repositories, the Jellyfin Enhanced settings that differ from its defaults,
 the admin's home sections and the playback keys already in `user.json` (a new
 playback key has to be added to the file by hand to be tracked).
 
-`mediactl` drives the stack from the terminal, and the `midia` skill teaches
+`mediactl` drives the stack from the terminal, and the `media` skill teaches
 agents to use it: `search` and `add` (through Radarr and Sonarr, with the
 same profile and folders as the Stremio plugin and no search), `info` (file, quality, audio and
 subtitles), `subs` (missing subtitles), `watched` (what each Jellyfin user

@@ -1,61 +1,61 @@
 # springdoc (Spring Boot)
 
-Como aplicar o SKILL.md quando o documento sai do springdoc. Referência: [springdoc.org](https://springdoc.org).
+How to apply SKILL.md when the document comes from springdoc. Reference: [springdoc.org](https://springdoc.org).
 
-## Texto de campo: uma fonte só
+## Field text: one source only
 
-Javadoc e `@Schema(description)` no mesmo campo divergem na primeira mudança. Escolha uma fonte por
-projeto:
+Javadoc and `@Schema(description)` on the same field diverge on the first change. Pick one source per
+project:
 
-- **Javadoc como fonte**, com o [therapi-runtime-javadoc](https://springdoc.org/#javadoc-support): o
-  comentário do método vira a `description` da operação, o `@return` a da resposta e o comentário do
-  atributo (ou o `@param` do record, desde o springdoc 2.0.4) a da propriedade. Precisa da
-  biblioteca **e** do processador de anotação `therapi-runtime-javadoc-scribe` no
-  `maven-compiler-plugin`; sem o processador, falha calada. A partir daí o Javadoc desse DTO é texto
-  do parceiro: nada de "o núcleo recusa", nome de classe ou detalhe interno.
-- **`@Schema(description)` como fonte**, sem Javadoc repetindo o mesmo texto.
+- **Javadoc as the source**, with [therapi-runtime-javadoc](https://springdoc.org/#javadoc-support):
+  the method comment becomes the operation `description`, `@return` the response one, and the
+  attribute comment (or the record `@param`, since springdoc 2.0.4) the property one. It needs the
+  library **and** the `therapi-runtime-javadoc-scribe` annotation processor in the
+  `maven-compiler-plugin`; without the processor it fails silently. From then on the Javadoc of that
+  DTO is partner-facing text: no "the core rejects", class names or internal detail.
+- **`@Schema(description)` as the source**, with no Javadoc repeating the same text.
 
-Com as duas presentes, a anotação vence.
+With both present, the annotation wins.
 
-## Restrição: no código, não no texto
+## Constraint: in the code, not in the text
 
-O springdoc lê Bean Validation: `@NotNull`, `@NotBlank` e `@NotEmpty` viram `required`; `@Size`,
-`@Min`, `@Max`, `@DecimalMin`, `@Pattern` viram restrição do esquema. Por isso a descrição não as
-repete. Anotação que você não sabe se ele traduz (`@Digits`, `@Positive`): gere o JSON e olhe, em
-vez de repetir a restrição à mão no `@Schema`.
+springdoc reads Bean Validation: `@NotNull`, `@NotBlank` and `@NotEmpty` become `required`; `@Size`,
+`@Min`, `@Max`, `@DecimalMin`, `@Pattern` become schema constraints. That is why the description does
+not repeat them. An annotation you do not know it translates (`@Digits`, `@Positive`): generate the
+JSON and look, instead of repeating the constraint by hand in `@Schema`.
 
-Campo `String` com `@Pattern("A|B|C")` sai como `pattern`, não como `enum`, e o renderizador não
-mostra a lista. Use um `enum` Java no DTO, ou `@Schema(allowableValues = {...})`, e diga o efeito de
-cada valor na descrição quando o nome não basta.
+A `String` field with `@Pattern("A|B|C")` comes out as `pattern`, not as `enum`, and the renderer
+does not show the list. Use a Java `enum` in the DTO, or `@Schema(allowableValues = {...})`, and say
+the effect of each value in the description when the name is not enough.
 
-## Definição por consumidor
+## Definition per consumer
 
-Um `GroupedOpenApi` por consumidor, com id estável (`.group("api-v1")`) e nome de tela
-(`.displayName(...)`). Filtre por caminho (`pathsToMatch`) ou por método
-(`addOpenApiMethodFilter`). `springdoc.swagger-ui.urls-primary-name` escolhe a que abre primeiro.
+One `GroupedOpenApi` per consumer, with a stable id (`.group("api-v1")`) and a screen name
+(`.displayName(...)`). Filter by path (`pathsToMatch`) or by method
+(`addOpenApiMethodFilter`). `springdoc.swagger-ui.urls-primary-name` picks which one opens first.
 
-O `GroupedOpenApi` só aplica o customizer que ele mesmo declara com `addOpenApiCustomizer`. Bean
-global de `OpenApiCustomizer` não chega ao grupo.
+`GroupedOpenApi` only applies the customizer it declares itself with `addOpenApiCustomizer`. A
+global `OpenApiCustomizer` bean does not reach the group.
 
-Rotas do Spring Data REST e seus esquemas (`EntityModel...`, `CollectionModel...`) entram no
-documento por outro caminho e não obedecem ao filtro de método. Se o `auditar.py` acusar esquema que
-nenhuma rota usa, poda no customizer do grupo e confira de novo.
+Spring Data REST routes and their schemas (`EntityModel...`, `CollectionModel...`) enter the
+document by another path and ignore the method filter. If `audit.py` flags a schema that no route
+uses, prune it in the group customizer and check again.
 
-## Erro comum e exemplo
+## Common error and example
 
-- Resposta que vale para todas as rotas (401, 429, 500): um `OpenApiCustomizer` cria em
-  `components.responses` e põe o `$ref` em cada operação. Na rota, `@ApiResponse` só para o erro
-  dela, com o quando na `description`.
-- Exemplo de propriedade: `@Schema(example = "...")`. Corpo inteiro: `@ExampleObject` no
-  `@RequestBody`/`@ApiResponse`, ou um arquivo JSON em `resources` aplicado por customizer, para que
-  os exemplos compartilhem ids.
-- Status de sucesso que não é 200: `@ResponseStatus` no método, ou o springdoc documenta 200.
+- A response that holds for all routes (401, 429, 500): an `OpenApiCustomizer` creates it in
+  `components.responses` and puts the `$ref` in each operation. On the route, `@ApiResponse` only for
+  its own error, with the when in the `description`.
+- Property example: `@Schema(example = "...")`. Whole body: `@ExampleObject` in
+  `@RequestBody`/`@ApiResponse`, or a JSON file in `resources` applied by a customizer, so the
+  examples share ids.
+- A success status that is not 200: `@ResponseStatus` on the method, or springdoc documents 200.
 
-## Documento inteiro
+## Whole document
 
-- `info`, `servers` e `securitySchemes` num `OpenApiCustomizer` do grupo, ou em
-  `@OpenAPIDefinition`/`@SecurityScheme` num bean.
-- `webhooks` exige OpenAPI 3.1 (`springdoc.api-docs.version=openapi_3_1`) e entra pelo customizer
-  (`openApi.addWebhooks(nome, pathItem)`).
-- Teste de contrato: grave `/v3/api-docs/<grupo>` num arquivo versionado (`docs/api/<grupo>.json`),
-  compare no teste, e rode o `auditar.py` e o lint sobre esse arquivo na CI.
+- `info`, `servers` and `securitySchemes` in a group `OpenApiCustomizer`, or in
+  `@OpenAPIDefinition`/`@SecurityScheme` on a bean.
+- `webhooks` requires OpenAPI 3.1 (`springdoc.api-docs.version=openapi_3_1`) and enters through the
+  customizer (`openApi.addWebhooks(name, pathItem)`).
+- Contract test: write `/v3/api-docs/<group>` to a versioned file (`docs/api/<group>.json`),
+  compare it in the test, and run `audit.py` and the lint on that file in CI.

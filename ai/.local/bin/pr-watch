@@ -1,70 +1,70 @@
 #!/usr/bin/env bash
-# Acompanha os checks de uma PR do GitHub e sai assim que houver um desfecho.
+# Watches the checks of a GitHub PR and exits as soon as there is an outcome.
 set -uo pipefail
 
-uso() {
+usage() {
   cat <<'EOF'
-uso: pr-watch <owner/repo> <pr> [opções]
+usage: pr-watch <owner/repo> <pr> [options]
 
-  --prazo SEG          tempo total máximo (padrão 3600)
-  --sem-check SEG      nenhum check e nenhum run aberto nesse tempo após ver o commit: "não acionada" (padrão 300)
-  --fila SEG           job parado na fila mais que isso: "parado" (padrão 900)
-  --intervalo SEG      intervalo entre leituras (padrão 15)
-  --conta USUARIO      usa o token dessa conta do gh (sem GH_TOKEN, a org TEAjudo usa raphael-soares)
-  --sem-notificacao    não chama notify-send no fim
+  --deadline SEC       maximum total time (default 3600)
+  --no-check SEC       no check and no open run this long after seeing the commit: "not-triggered" (default 300)
+  --queued SEC         job waiting in the queue longer than this: "stalled" (default 900)
+  --interval SEC       interval between reads (default 15)
+  --account USER       use the token of this gh account (without GH_TOKEN, the TEAjudo org uses raphael-soares)
+  --no-notify          do not call notify-send at the end
 
-Só imprime quando o estado muda. Sai na primeira falha, inclusive pelo step de um job que ainda roda.
-Códigos de saída:
-  0 verde              todos os checks do commit atual passaram
-  1 falha              check falhou com erro de código ou teste (trecho do log impresso)
-  2 falha-infra        exit 137/143, rate limit, blob, cancelamento, runner perdido: vale rerun
-  3 nao-acionada       nenhum check para o commit: run esperando aprovação (action_required),
-                       só runs de outro evento, PR em conflito ou rascunho
-  4 parado             job na fila há tempo demais (mostra labels e runners)
-  5 fechada            PR fechada ou mergeada durante a espera
-  6 prazo              estourou --prazo sem desfecho
-  7 gh-falhando        gh falhou 5 leituras seguidas
+Prints only when the state changes. Exits on the first failure, including a failed step of a job that is still running.
+Exit codes:
+  0 green              all checks of the current commit passed
+  1 failure            a check failed with a code or test error (log excerpt printed)
+  2 infra-failure      exit 137/143, rate limit, blob, cancellation, lost runner: worth a rerun
+  3 not-triggered      no check for the commit: run awaiting approval (action_required),
+                       only runs of another event, PR in conflict or draft
+  4 stalled            job queued for too long (shows labels and runners)
+  5 closed             PR closed or merged while waiting
+  6 deadline           --deadline exceeded with no outcome
+  7 gh-failing         gh failed 5 reads in a row
 EOF
 }
 
-[ $# -ge 2 ] || { uso >&2; exit 64; }
+[ $# -ge 2 ] || { usage >&2; exit 64; }
 REPO=$1 PR=$2; shift 2
-PRAZO=3600 SEM_CHECK=300 FILA=900 INTERVALO=15 CONTA="" NOTIFICAR=1
+DEADLINE=3600 NO_CHECK=300 QUEUED=900 INTERVAL=15 ACCOUNT="" NOTIFY=1
 while [ $# -gt 0 ]; do
   case $1 in
-    --prazo) PRAZO=$2; shift 2 ;;
-    --sem-check) SEM_CHECK=$2; shift 2 ;;
-    --fila) FILA=$2; shift 2 ;;
-    --intervalo) INTERVALO=$2; shift 2 ;;
-    --conta) CONTA=$2; shift 2 ;;
-    --sem-notificacao) NOTIFICAR=0; shift ;;
-    -h|--help) uso; exit 0 ;;
-    *) echo "pr-watch: opção desconhecida: $1" >&2; exit 64 ;;
+    --deadline) DEADLINE=$2; shift 2 ;;
+    --no-check) NO_CHECK=$2; shift 2 ;;
+    --queued) QUEUED=$2; shift 2 ;;
+    --interval) INTERVAL=$2; shift 2 ;;
+    --account) ACCOUNT=$2; shift 2 ;;
+    --no-notify) NOTIFY=0; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "pr-watch: unknown option: $1" >&2; exit 64 ;;
   esac
 done
 
-[ -z "$CONTA" ] && [ -z "${GH_TOKEN:-}" ] && [ "${REPO%%/*}" = TEAjudo ] && CONTA=raphael-soares
-if [ -n "$CONTA" ]; then
-  GH_TOKEN=$(gh auth token -u "$CONTA") || { echo "pr-watch: sem token da conta $CONTA" >&2; exit 7; }
+[ -z "$ACCOUNT" ] && [ -z "${GH_TOKEN:-}" ] && [ "${REPO%%/*}" = TEAjudo ] && ACCOUNT=raphael-soares
+if [ -n "$ACCOUNT" ]; then
+  GH_TOKEN=$(gh auth token -u "$ACCOUNT") || { echo "pr-watch: no token for account $ACCOUNT" >&2; exit 7; }
   export GH_TOKEN
 fi
 
 gh_() { timeout 30 gh "$@" 2>/dev/null; }
-agora() { date +%T; }
-log() { echo "$(agora) $*"; }
+now() { date +%T; }
+log() { echo "$(now) $*"; }
 
-fim() {
-  local codigo=$1 nome=$2; shift 2
-  echo "RESULTADO: $nome $*"
-  if [ $NOTIFICAR = 1 ] && command -v notify-send >/dev/null && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; }; then
-    local urg=normal; [ "$codigo" -ne 0 ] && urg=critical
-    notify-send -u $urg "pr-watch $REPO#$PR: $nome" "$*" 2>/dev/null || true
+finish() {
+  local code=$1 name=$2; shift 2
+  echo "RESULT: $name $*"
+  if [ $NOTIFY = 1 ] && command -v notify-send >/dev/null && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; }; then
+    local urgency=normal; [ "$code" -ne 0 ] && urgency=critical
+    notify-send -u $urgency "pr-watch $REPO#$PR: $name" "$*" 2>/dev/null || true
   fi
-  exit "$codigo"
+  exit "$code"
 }
 
-# Trecho do log de um job do Actions: linhas de erro, testes falhos e código de saída.
-resumo_do_log() {
+# Excerpt of an Actions job log: error lines, failed tests and exit code.
+log_summary() {
   local job=$1
   gh_ api --allow-escape-sequences "repos/$REPO/actions/jobs/$job/logs" \
     | sed -E 's/^[0-9T:.-]+Z //' \
@@ -72,27 +72,27 @@ resumo_do_log() {
     | grep -vE 'Failures: 0, Errors: 0' | head -15
 }
 
-# Teste ou compilação quebrada vence sinal de infra: o fork pode morrer (137) no mesmo job de um teste falho.
-falha_de_codigo() { grep -qE '<<< (FAIL|ERR)|Failures: [1-9]|Errors: [1-9]|AssertionError|error TS[0-9]+|^\s+✖|^\s+[0-9]+\) '; }
-eh_infra() { grep -qE 'exit code 13[7]|exit code 143|Process Exit Code: 13[7]|toomanyrequests|BlobNotFound|operation was canceled|lost communication|The runner has received a shutdown'; }
+# A broken test or build beats an infra signal: the fork can die (137) in the same job as a failed test.
+code_failure() { grep -qE '<<< (FAIL|ERR)|Failures: [1-9]|Errors: [1-9]|AssertionError|error TS[0-9]+|^\s+✖|^\s+[0-9]+\) '; }
+is_infra() { grep -qE 'exit code 13[7]|exit code 143|Process Exit Code: 13[7]|toomanyrequests|BlobNotFound|operation was canceled|lost communication|The runner has received a shutdown'; }
 
 JQ_CHECKS='
   [.statusCheckRollup[]? |
     if .__typename == "CheckRun" then
-      {nome: ((.workflowName // "") + (if .workflowName then " / " else "" end) + .name),
+      {name: ((.workflowName // "") + (if .workflowName then " / " else "" end) + .name),
        url: (.detailsUrl // ""),
-       fase: (if .status != "COMPLETED" then (if .status == "IN_PROGRESS" then "rodando" else "fila" end)
+       phase: (if .status != "COMPLETED" then (if .status == "IN_PROGRESS" then "running" else "queued" end)
               elif (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")) then "ok"
-              elif (.conclusion | IN("CANCELLED","STALE","STARTUP_FAILURE","TIMED_OUT")) then "cancelado"
-              else "falha" end)}
+              elif (.conclusion | IN("CANCELLED","STALE","STARTUP_FAILURE","TIMED_OUT")) then "cancelled"
+              else "failed" end)}
     else
-      {nome: .context, url: (.targetUrl // ""),
-       fase: (if .state == "SUCCESS" then "ok" elif .state | IN("PENDING","EXPECTED") then "rodando" else "falha" end)}
+      {name: .context, url: (.targetUrl // ""),
+       phase: (if .state == "SUCCESS" then "ok" elif .state | IN("PENDING","EXPECTED") then "running" else "failed" end)}
     end]'
 
-# O check só conclui quando o job acaba; um step falho com algum step posterior pulado já é falha confirmada.
-# Com continue-on-error os steps seguintes rodam em vez de pular, e isso não dispara.
-JQ_FALHA_STEP='
+# A check only concludes when the job ends; a failed step with a later skipped step is already a confirmed failure.
+# With continue-on-error the later steps run instead of being skipped, so this does not fire.
+JQ_STEP_FAILURE='
   .jobs[]? | select(.status != "completed") | . as $j
   | [.steps // [] | sort_by(.number)[] | select((.name | startswith("Post ") | not) and .name != "Complete job")]
   | . as $s | range(0; length - 1) as $i
@@ -100,119 +100,119 @@ JQ_FALHA_STEP='
   | {job: $j.name, step: $s[$i].name, url: $j.html_url, infra: ($s[$i].name | test("^Set up job$|^Run actions/(checkout|cache)@"))}
 '
 
-inicio=$SECONDS
-sha="" sha_desde=0 ultimo_estado="" erros_gh=0
-declare -A fila_desde=()
+started=$SECONDS
+sha="" sha_since=0 last_state="" gh_errors=0
+declare -A queued_since=()
 
 while :; do
-  dados=$(gh_ pr view "$PR" -R "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup)
-  if [ -z "$dados" ]; then
-    erros_gh=$((erros_gh + 1))
-    [ $erros_gh -ge 5 ] && fim 7 gh-falhando "5 leituras seguidas sem resposta do gh"
-    sleep "$INTERVALO"; continue
+  data=$(gh_ pr view "$PR" -R "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup)
+  if [ -z "$data" ]; then
+    gh_errors=$((gh_errors + 1))
+    [ $gh_errors -ge 5 ] && finish 7 gh-failing "5 reads in a row with no answer from gh"
+    sleep "$INTERVAL"; continue
   fi
-  erros_gh=0
+  gh_errors=0
 
-  estado_pr=$(jq -r .state <<<"$dados")
-  [ "$estado_pr" != OPEN ] && fim 5 fechada "a PR está $estado_pr"
+  pr_state=$(jq -r .state <<<"$data")
+  [ "$pr_state" != OPEN ] && finish 5 closed "the PR is $pr_state"
 
-  novo_sha=$(jq -r .headRefOid <<<"$dados")
-  if [ "$novo_sha" != "$sha" ]; then
-    [ -n "$sha" ] && log "commit novo na PR: ${novo_sha:0:9} (era ${sha:0:9}); recomeçando"
-    sha=$novo_sha sha_desde=$SECONDS ultimo_estado=""; fila_desde=()
+  new_sha=$(jq -r .headRefOid <<<"$data")
+  if [ "$new_sha" != "$sha" ]; then
+    [ -n "$sha" ] && log "new commit on the PR: ${new_sha:0:9} (was ${sha:0:9}); restarting"
+    sha=$new_sha sha_since=$SECONDS last_state=""; queued_since=()
   fi
 
-  checks=$(jq -c "$JQ_CHECKS" <<<"$dados")
+  checks=$(jq -c "$JQ_CHECKS" <<<"$data")
   total=$(jq length <<<"$checks")
-  conta() { jq --arg f "$1" '[.[] | select(.fase == $f)] | length' <<<"$checks"; }
-  ok=$(conta ok) falha=$(conta falha) cancelado=$(conta cancelado) rodando=$(conta rodando) fila=$(conta fila)
+  count() { jq --arg f "$1" '[.[] | select(.phase == $f)] | length' <<<"$checks"; }
+  ok=$(count ok) failed=$(count failed) cancelled=$(count cancelled) running=$(count running) queued=$(count queued)
 
-  estado="checks=$total ok=$ok rodando=$rodando fila=$fila falha=$falha cancelado=$cancelado"
-  [ "$estado" != "$ultimo_estado" ] && log "${sha:0:9} $estado" && ultimo_estado=$estado
+  state="checks=$total ok=$ok running=$running queued=$queued failed=$failed cancelled=$cancelled"
+  [ "$state" != "$last_state" ] && log "${sha:0:9} $state" && last_state=$state
 
   if [ "$total" -eq 0 ]; then
     runs=$(gh_ api "repos/$REPO/actions/runs?head_sha=$sha&per_page=30" \
-      -q '[.workflow_runs[] | {nome: .name, evento: .event, status, conclusao: .conclusion, url: .html_url}]')
+      -q '[.workflow_runs[] | {name: .name, event: .event, status, conclusion: .conclusion, url: .html_url}]')
     runs=${runs:-[]}
-    aprovar=$(jq -r '[.[] | select(.conclusao == "action_required") | "\(.nome) (\(.evento)) \(.url)"] | join("; ")' <<<"$runs")
-    [ -n "$aprovar" ] && fim 3 nao-acionada "run esperando aprovação de quem pode aprovar workflows (action_required), nenhum check foi criado: $aprovar"
-    if [ $((SECONDS - sha_desde)) -ge "$SEM_CHECK" ]; then
-      abertos=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
-      if [ "$abertos" -eq 0 ]; then
-        motivo="nenhum check para ${sha:0:9} em ${SEM_CHECK}s"
-        resumo_runs=$(jq -r '[.[] | "\(.nome) (\(.evento)): \(.conclusao)"] | join("; ")' <<<"$runs")
-        [ -n "$resumo_runs" ] && motivo="$motivo; runs do commit, nenhum de PR: $resumo_runs"
-        mergeable=$(jq -r .mergeable <<<"$dados") mss=$(jq -r .mergeStateStatus <<<"$dados")
-        [ "$mergeable" = CONFLICTING ] && motivo="$motivo; a PR está em CONFLITO com a base (o pull_request não dispara)"
-        [ "$mss" = DRAFT ] && motivo="$motivo; a PR é rascunho"
-        fim 3 nao-acionada "$motivo"
+    approve=$(jq -r '[.[] | select(.conclusion == "action_required") | "\(.name) (\(.event)) \(.url)"] | join("; ")' <<<"$runs")
+    [ -n "$approve" ] && finish 3 not-triggered "run awaiting approval from someone who can approve workflows (action_required), no check was created: $approve"
+    if [ $((SECONDS - sha_since)) -ge "$NO_CHECK" ]; then
+      open_runs=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+      if [ "$open_runs" -eq 0 ]; then
+        reason="no check for ${sha:0:9} in ${NO_CHECK}s"
+        runs_summary=$(jq -r '[.[] | "\(.name) (\(.event)): \(.conclusion)"] | join("; ")' <<<"$runs")
+        [ -n "$runs_summary" ] && reason="$reason; runs of the commit, none for a PR: $runs_summary"
+        mergeable=$(jq -r .mergeable <<<"$data") mss=$(jq -r .mergeStateStatus <<<"$data")
+        [ "$mergeable" = CONFLICTING ] && reason="$reason; the PR CONFLICTS with the base (pull_request does not fire)"
+        [ "$mss" = DRAFT ] && reason="$reason; the PR is a draft"
+        finish 3 not-triggered "$reason"
       fi
     fi
   fi
 
-  if [ "$falha" -eq 0 ] && [ "$rodando" -gt 0 ]; then
-    achados="" runs_cedo=""
-    for run in $(jq -r '.[] | select(.fase == "rodando") | .url' <<<"$checks" | grep -oE '/runs/[0-9]+' | cut -d/ -f3 | sort -u); do
+  if [ "$failed" -eq 0 ] && [ "$running" -gt 0 ]; then
+    found="" early_runs=""
+    for run in $(jq -r '.[] | select(.phase == "running") | .url' <<<"$checks" | grep -oE '/runs/[0-9]+' | cut -d/ -f3 | sort -u); do
       jobs=$(gh_ api "repos/$REPO/actions/runs/$run/jobs?filter=latest") || continue
-      novos=$(jq -c "$JQ_FALHA_STEP" <<<"$jobs" 2>/dev/null)
-      [ -n "$novos" ] && achados+="$novos"$'\n' runs_cedo+=" $run"
+      new_ones=$(jq -c "$JQ_STEP_FAILURE" <<<"$jobs" 2>/dev/null)
+      [ -n "$new_ones" ] && found+="$new_ones"$'\n' early_runs+=" $run"
     done
-    if [ -n "$achados" ]; then
-      jq -r '"- \(.job) (step \u0027\(.step)\u0027) \(.url)"' <<<"$achados"
-      if jq -se 'any(.[]; .infra | not)' <<<"$achados" >/dev/null; then
-        fim 1 falha "step falhou em ${sha:0:9}, job ainda rodando"
+    if [ -n "$found" ]; then
+      jq -r '"- \(.job) (step \u0027\(.step)\u0027) \(.url)"' <<<"$found"
+      if jq -se 'any(.[]; .infra | not)' <<<"$found" >/dev/null; then
+        finish 1 failure "step failed in ${sha:0:9}, job still running"
       fi
-      dica="quando a run terminar:"
-      for run in $runs_cedo; do dica+=" gh run rerun $run --failed -R $REPO;"; done
-      fim 2 falha-infra "step de preparação falhou em ${sha:0:9}; $dica"
+      hint="when the run ends:"
+      for run in $early_runs; do hint+=" gh run rerun $run --failed -R $REPO;"; done
+      finish 2 infra-failure "setup step failed in ${sha:0:9}; $hint"
     fi
   fi
 
-  if [ "$((falha + cancelado))" -gt 0 ] && [ "$((rodando + fila))" -eq 0 ] || [ "$falha" -gt 0 ]; then
-    real=0 saida="" runs_falhos=""
-    while IFS=$'\t' read -r nome url fase; do
-      saida+=$'\n'"- $nome ($fase) $url"
+  if [ "$((failed + cancelled))" -gt 0 ] && [ "$((running + queued))" -eq 0 ] || [ "$failed" -gt 0 ]; then
+    real=0 output="" failed_runs=""
+    while IFS=$'\t' read -r name url phase; do
+      output+=$'\n'"- $name ($phase) $url"
       job=$(grep -oE '/job/[0-9]+' <<<"$url" | cut -d/ -f3)
       run=$(grep -oE '/runs/[0-9]+' <<<"$url" | cut -d/ -f3)
-      [ -n "$run" ] && [[ " $runs_falhos " != *" $run "* ]] && runs_falhos+=" $run"
+      [ -n "$run" ] && [[ " $failed_runs " != *" $run "* ]] && failed_runs+=" $run"
       if [ -n "$job" ]; then
-        trecho=$(resumo_do_log "$job")
-        [ -n "$trecho" ] && saida+=$'\n'"$(sed 's/^/    /' <<<"$trecho")"
-        if [ "$fase" = falha ] && { falha_de_codigo <<<"$trecho" || ! eh_infra <<<"$trecho"; }; then real=1; fi
-      elif [ "$fase" = falha ]; then
+        excerpt=$(log_summary "$job")
+        [ -n "$excerpt" ] && output+=$'\n'"$(sed 's/^/    /' <<<"$excerpt")"
+        if [ "$phase" = failed ] && { code_failure <<<"$excerpt" || ! is_infra <<<"$excerpt"; }; then real=1; fi
+      elif [ "$phase" = failed ]; then
         real=1
       fi
-    done < <(jq -r '.[] | select(.fase == "falha" or .fase == "cancelado") | [.nome, .url, .fase] | @tsv' <<<"$checks")
-    echo "$saida" | sed '1d'
-    if [ $real = 1 ]; then fim 1 falha "check falhou em ${sha:0:9}"; fi
-    dica="rerun dos jobs falhos:"
-    for run in $runs_falhos; do dica+=" gh run rerun $run --failed -R $REPO;"; done
-    [ -z "$runs_falhos" ] && dica="check fora do Actions: veja o link acima"
-    fim 2 falha-infra "falha de infraestrutura ou cancelamento em ${sha:0:9}; $dica"
+    done < <(jq -r '.[] | select(.phase == "failed" or .phase == "cancelled") | [.name, .url, .phase] | @tsv' <<<"$checks")
+    echo "$output" | sed '1d'
+    if [ $real = 1 ]; then finish 1 failure "check failed in ${sha:0:9}"; fi
+    hint="rerun the failed jobs:"
+    for run in $failed_runs; do hint+=" gh run rerun $run --failed -R $REPO;"; done
+    [ -z "$failed_runs" ] && hint="check outside Actions: see the link above"
+    finish 2 infra-failure "infrastructure failure or cancellation in ${sha:0:9}; $hint"
   fi
 
   if [ "$total" -gt 0 ] && [ "$ok" -eq "$total" ]; then
-    fim 0 verde "$total checks passaram em ${sha:0:9}"
+    finish 0 green "$total checks passed in ${sha:0:9}"
   fi
 
-  while IFS=$'\t' read -r nome url; do
-    [ -z "$nome" ] && continue
-    [ -z "${fila_desde[$nome]:-}" ] && fila_desde[$nome]=$SECONDS
-    if [ $((SECONDS - fila_desde[$nome])) -ge "$FILA" ]; then
-      detalhe=""
+  while IFS=$'\t' read -r name url; do
+    [ -z "$name" ] && continue
+    [ -z "${queued_since[$name]:-}" ] && queued_since[$name]=$SECONDS
+    if [ $((SECONDS - queued_since[$name])) -ge "$QUEUED" ]; then
+      detail=""
       job=$(grep -oE '/job/[0-9]+' <<<"$url" | cut -d/ -f3)
       if [ -n "$job" ]; then
         labels=$(gh_ api "repos/$REPO/actions/jobs/$job" -q '.labels | join(",")')
-        runners=$(gh_ api "repos/$REPO/actions/runners" -q '[.runners[] | "\(.name):\(.status)\(if .busy then ":ocupado" else "" end)"] | join(" ")')
-        detalhe="; labels=$labels; runners=${runners:-sem permissão para listar}"
+        runners=$(gh_ api "repos/$REPO/actions/runners" -q '[.runners[] | "\(.name):\(.status)\(if .busy then ":busy" else "" end)"] | join(" ")')
+        detail="; labels=$labels; runners=${runners:-no permission to list}"
       fi
-      fim 4 parado "'$nome' na fila há $((SECONDS - fila_desde[$nome]))s$detalhe ($url)"
+      finish 4 stalled "'$name' queued for $((SECONDS - queued_since[$name]))s$detail ($url)"
     fi
-  done < <(jq -r '.[] | select(.fase == "fila") | [.nome, .url] | @tsv' <<<"$checks")
-  for nome in "${!fila_desde[@]}"; do
-    jq -e --arg n "$nome" 'any(.[]; .nome == $n and .fase == "fila")' <<<"$checks" >/dev/null || unset "fila_desde[$nome]"
+  done < <(jq -r '.[] | select(.phase == "queued") | [.name, .url] | @tsv' <<<"$checks")
+  for name in "${!queued_since[@]}"; do
+    jq -e --arg n "$name" 'any(.[]; .name == $n and .phase == "queued")' <<<"$checks" >/dev/null || unset "queued_since[$name]"
   done
 
-  [ $((SECONDS - inicio)) -ge "$PRAZO" ] && fim 6 prazo "${PRAZO}s sem desfecho ($estado)"
-  sleep "$INTERVALO"
+  [ $((SECONDS - started)) -ge "$DEADLINE" ] && finish 6 deadline "${DEADLINE}s with no outcome ($state)"
+  sleep "$INTERVAL"
 done
