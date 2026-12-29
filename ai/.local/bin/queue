@@ -50,6 +50,17 @@ Issue {queue}#{n} already has work started in the worktrees {list}. Read the iss
 FIX_PROMPT = """\
 PR {repo}#{pr} of issue {queue}#{n} went red. Wait output: {file}. Fix the cause, run the "fast" command and the test that failed, commit and push. Do not wait for CI. If the failure does not come from your diff (broken dev branch, infrastructure), comment on the PR with the evidence and finish without changing code."""
 
+INSTRUCTIONS = Path.home() / ".dotfiles" / "ai" / ".omp"
+ACCEPTANCE_CAP = ("5", "45m")
+MARKER_FROZEN = "<!-- queue:acceptance-frozen {slug} {sha} -->"
+FROZEN_TRAILER = "Acceptance-frozen: {queue}#{n}"
+
+ACCEPTANCE_PROMPT = """\
+You are the acceptance session for issue {queue}#{n}. Read and follow {instructions} before anything else.
+Worktrees ready on branch queue/{n}: {list}.
+Acceptance directory of each repository: {dirs}.
+Commit in each repository with the trailer "Acceptance-frozen: {queue}#{n}" and the "Acceptance-red:" trailer, then git push -u origin queue/{n}. Do not open a PR. Finish."""
+
 
 class QueueError(Exception):
     pass
@@ -271,11 +282,12 @@ def mutants_reason(ids, results):
 
 
 class Store:
-    def __init__(self, queue_repo, root=None):
+    def __init__(self, queue_repo, root=None, readonly=False):
         root = Path(root) if root else STATE_DIR
         name = queue_repo.replace("/", "-")
         self.path = root / f"{name}.json"
         self.metrics = root / f"{name}-metrics.jsonl"
+        self.readonly = readonly
 
     def _all(self):
         try:
@@ -284,6 +296,8 @@ class Store:
             return {}
 
     def _write(self, data):
+        if self.readonly:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2))
@@ -306,6 +320,8 @@ class Store:
             self._write(data)
 
     def metric(self, n, event, **fields):
+        if self.readonly:
+            return
         self.metrics.parent.mkdir(parents=True, exist_ok=True)
         line = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "issue": n, "event": event, **fields}
         with self.metrics.open("a") as f:
@@ -389,6 +405,13 @@ def resume_prompt(queue, n, items, integ):
     )
 
 
+def acceptance_prompt(queue, n, items, dirs):
+    return ACCEPTANCE_PROMPT.format(
+        queue=queue, n=n, instructions=INSTRUCTIONS / "acceptance.md", list=worktree_list(items),
+        dirs="; ".join(f"{slug}: {d}" for slug, d in dirs.items()),
+    )
+
+
 def waiting_on(assignees, login, prs, comments):
     if all_merged(prs):
         return "close: all PRs merged"
@@ -450,18 +473,23 @@ class Project:
             self.repos = {self.dir.name: Repo(self.dir.name, slug, self.dir)}
         self.gh_cwd = next(iter(self.repos.values())).path
 
-    def integration(self, name):
+    def setting(self, name, key):
         repo_workflow = self.repos[name].path / "workflow.json"
-        source = self.workflow
-        if repo_workflow.exists():
-            source = read_json(repo_workflow)
-        value = source.get("integration")
+        source = read_json(repo_workflow) if repo_workflow.exists() else self.workflow
+        return source.get(key), repo_workflow
+
+    def integration(self, name):
+        value, repo_workflow = self.setting(name, "integration")
         if not value:
             raise QueueError(
                 f"no `integration` for {name}: {repo_workflow} needs that field "
                 f"(or the field in the project workflow.json)"
             )
         return value
+
+    def acceptance_dir(self, name):
+        value, _ = self.setting(name, "acceptance")
+        return value.rstrip("/") if isinstance(value, str) and value.strip() else None
 
     def worktree(self, repo, n):
         return Path.home() / ".workmux" / repo.name / f"queue-{n}"
@@ -472,6 +500,13 @@ class Queue:
         self.p = project
         self.dry_run = dry_run
         self._login = None
+        self.store = Store(project.queue, readonly=dry_run)
+
+    def git(self, path, *args):
+        r = execute(["git", "-C", str(path), *args], timeout=300)
+        if r.returncode != 0:
+            raise QueueError(f"git {' '.join(args[:2])} in {path} failed: {(r.stderr or r.stdout).strip()}")
+        return r.stdout
 
     def gh(self, *args, stdin=None):
         r = execute(["gh", *args], cwd=self.p.gh_cwd, stdin=stdin, timeout=90)
@@ -532,6 +567,7 @@ class Queue:
     def hand_to_owner(self, issue, reason, remove_ready=False):
         n = str(issue["number"])
         reason = " ".join(reason.split())
+        self.store.metric(issue["number"], "owner", reason=reason)
         args = ["gh", "issue", "edit", n, "-R", self.p.queue, "--add-assignee", self.login()]
         if remove_ready:
             args += ["--remove-label", LABEL_READY]
@@ -582,6 +618,7 @@ class Queue:
         if closes_empty_milestone(milestone):
             self.close_empty_milestone(milestone["number"])
         self.board(issue["number"])
+        self.store.drop(issue["number"])
 
     def remove_worktree(self, repo, n):
         path = self.p.worktree(repo, n)
@@ -674,6 +711,7 @@ class Queue:
             if action == FIX:
                 fixes += 1
                 prompt = FIX_PROMPT.format(repo=repo.slug, pr=pr["number"], queue=self.p.queue, n=n, file=file)
+                self.store.metric(n, "fix", repo=repo.slug, pr=pr["number"], round=fixes)
                 self.session("fix", n, path, EXECUTOR_MODEL, FIX_CAP, prompt)
                 continue
             if action == RETRY:
@@ -721,6 +759,8 @@ class Queue:
             ])
         self.board(n)
         items = self.ensure_worktrees(n, repos, integ)
+        if not self.freeze(issue, repos, items, rows, resumed):
+            return
         first = Path(items[0][0])
         resume = resume_prompt(self.p.queue, n, items, integ)
         opening = resume if resumed else run_prompt(self.p.queue, n, items, integ)
@@ -767,6 +807,107 @@ class Queue:
             return True
         return False
 
+    def freeze(self, issue, repos, items, rows, resumed):
+        n = issue["number"]
+        entry = self.store.get(n)
+        dirs = {}
+        for r in repos:
+            directory = self.p.acceptance_dir(r.name)
+            if directory and repo_rows(rows, r.name) and not (resumed and r.slug in entry["frozen"]):
+                dirs[r.slug] = directory
+        if not dirs:
+            return True
+        chosen = [item for item in items if item[1] in dirs]
+        prompt = acceptance_prompt(self.p.queue, n, chosen, dirs)
+        rc, _ = self.session("acceptance", n, Path(chosen[0][0]), EXECUTOR_MODEL, ACCEPTANCE_CAP, prompt)
+        if self.dry_run:
+            return True
+        trailer = FROZEN_TRAILER.format(queue=self.p.queue, n=n)
+        names = {r.slug: r.name for r in repos}
+        for path, slug, base in chosen:
+            out = self.git(path, "log", "--format=%H%x00%B%x01", f"origin/{base}..HEAD")
+            commits = [c.strip().split("\x00", 1) for c in out.split("\x01") if c.strip()]
+            found = next((c for c in commits if len(c) == 2 and trailer in c[1].splitlines()), None)
+            if not found:
+                if session_asked_owner(self.issue_comments(n)):
+                    self.mutate(["gh", "issue", "edit", str(n), "-R", self.p.queue, "--add-assignee", self.login()])
+                    self.board(n)
+                else:
+                    self.hand_to_owner(issue, f"the acceptance session ended (code {rc}) without a frozen commit for {slug}")
+                return False
+            sha, message = found
+            red = re.search(r"^Acceptance-red:\s*(.*)$", message, re.M)
+            red_ids = [x.strip() for x in red.group(1).split(",") if x.strip() and x.strip().lower() != "none"] if red else []
+            self.mutate(["git", "-C", path, "push", "-u", "origin", f"queue/{n}"])
+            body = MARKER_FROZEN.format(slug=slug, sha=sha) + f"\nAcceptance tests frozen at {sha}."
+            url = self.mutate(["gh", "issue", "comment", str(n), "-R", self.p.queue, "--body", body]).strip()
+            entry["frozen"][slug] = {"sha": sha, "url": url}
+            self.store.put(n, entry)
+            self.store.metric(n, "frozen", repo=slug, rows=len(repo_rows(rows, names[slug])), red=red_ids)
+        return True
+
+    def verify(self, n, repo, pr, data):
+        view = self.gh_json("pr", "view", str(pr), "-R", repo.slug, "--json", "headRefOid,baseRefName,labels")
+        head, base = view["headRefOid"], view["baseRefName"]
+        if any(l.get("name") == LABEL_OWNER_REVIEW for l in view.get("labels") or []):
+            return head, [f"labelled {LABEL_OWNER_REVIEW}: only the owner merges it or removes the label"]
+        entry = self.store.get(n)
+        if entry["review"].get(f"{repo.slug}#{pr}") == head:
+            return head, []
+        reasons = []
+        directory = self.p.acceptance_dir(repo.name)
+        if directory:
+            if not repo.path.is_dir():
+                raise QueueError(f"repository of {repo.name} does not exist at {repo.path}")
+            rows, _ = scenarios_of(data.get("body"))
+            mine = repo_rows(rows, repo.name)
+            self.git(repo.path, "fetch", "origin", base, f"pull/{pr}/head")
+            merge_base = self.git(repo.path, "merge-base", f"origin/{base}", head).strip()
+            pr_paths = self.git(repo.path, "diff", "--name-only", merge_base, head).splitlines()
+            stored = entry["frozen"].get(repo.slug)
+            found = markers(data.get("comments") or [], "acceptance-frozen", repo.slug)
+            sha = stored["sha"] if stored else (found[-1][0] if found else None)
+            after = self.git(repo.path, "diff", "--name-only", sha, head).splitlines() if sha else None
+            if mine and not sha:
+                reasons.append(f"no acceptance freeze is recorded for {repo.slug}")
+            reasons += frozen_violations(n, directory, pr_paths, after)
+            if mine:
+                shown = execute(["git", "-C", str(repo.path), "show", f"{head}:{directory}/{n}.md"])
+                reason = copy_reason(n, mine, shown.stdout if shown.returncode == 0 else None)
+                if reason:
+                    reasons.append(reason)
+        return head, reasons
+
+    def flag_review(self, n, issue, repo, pr, head, reasons):
+        self.mutate([
+            "gh", "label", "create", LABEL_OWNER_REVIEW, "-R", repo.slug, "--color", "d93f0b",
+            "--description", "Changes frozen acceptance scenarios: only the owner merges", "--force",
+        ])
+        self.mutate(["gh", "pr", "edit", str(pr), "-R", repo.slug, "--add-label", LABEL_OWNER_REVIEW, "--add-assignee", self.login()])
+        entry = self.store.get(n)
+        entry["review"][f"{repo.slug}#{pr}"] = head
+        self.store.put(n, entry)
+        self.store.metric(n, "owner_review", repo=repo.slug, pr=pr, reasons=reasons)
+        if issue:
+            self.hand_to_owner(issue, f"PR {repo.slug}#{pr} needs owner review: " + "; ".join(reasons))
+
+    def check(self, n, targets):
+        by_slug = {r.slug: r for r in self.p.repos.values()}
+        data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
+        flagged = False
+        for target in targets:
+            slug, _, number = target.partition("#")
+            if slug not in by_slug or not number.isdigit():
+                raise QueueError(f"{target} is not <owner/repo>#<pr> of a repository in workflow.json ({', '.join(by_slug)})")
+            head, reasons = self.verify(n, by_slug[slug], int(number), data)
+            if reasons:
+                flagged = True
+                self.flag_review(n, None, by_slug[slug], int(number), head, reasons)
+                print(f"{target}: owner review", *(f"  {r}" for r in reasons), sep="\n")
+            else:
+                print(f"{target}: ok")
+        return 1 if flagged else 0
+
     def finish(self, issue, repos):
         n = issue["number"]
         open_prs = self.prs_of_issue(n, repos, "open")
@@ -775,6 +916,12 @@ class Queue:
                 return
             self.hand_to_owner(issue, "no open PR to merge")
             return
+        data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
+        for pr in open_prs:
+            head, reasons = self.verify(n, pr["repo"], pr["number"], data)
+            if reasons:
+                self.flag_review(n, issue, pr["repo"], pr["number"], head, reasons)
+                return
         for pr in open_prs:
             label = f"{pr['repo'].slug}#{pr['number']}"
             try:
@@ -861,6 +1008,10 @@ def main(argv=None):
     run.add_argument("--one", action="store_true", help="process a single issue")
     run.add_argument("--max", type=int, metavar="N", help="process at most N issues")
     run.add_argument("--dry-run", action="store_true", help="print the actions without changing anything")
+    check = sub.add_parser("check", help="check PRs of an issue against its frozen acceptance scenarios")
+    check.add_argument("dir")
+    check.add_argument("issue", type=int)
+    check.add_argument("prs", nargs="+", metavar="owner/repo#pr")
     args = ap.parse_args(argv)
     try:
         project = Project(args.dir)
@@ -876,6 +1027,8 @@ def main(argv=None):
         if args.command == "status":
             queue.status()
             return 0
+        if args.command == "check":
+            return queue.check(args.issue, args.prs)
         held = lock(project)
         if held is None:
             print(f"queue: an executor is already running for {project.queue}", file=sys.stderr)

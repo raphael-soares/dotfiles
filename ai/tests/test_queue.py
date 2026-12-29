@@ -281,6 +281,13 @@ class MutantResults(unittest.TestCase):
         self.assertIsNone(queue.mutants_reason(["M1"], results))
 
 
+class AcceptancePrompt(unittest.TestCase):
+    def test_acceptance_prompt_names_instructions_dirs_and_trailer(self):
+        p = queue.acceptance_prompt("TEAjudo/teajudo", 797, [("/w/api", "TEAjudo/api", "dev")], {"TEAjudo/api": "src/test/acc"})
+        for fragment in [".omp/acceptance.md", "src/test/acc", "Acceptance-frozen: TEAjudo/teajudo#797", "/w/api", "queue/797"]:
+            self.assertIn(fragment, p)
+        self.assertNotRegex(p, r"\{[a-z_]+\}")
+
 
 
 if __name__ == "__main__":
