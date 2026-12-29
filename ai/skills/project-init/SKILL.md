@@ -173,6 +173,23 @@ A versioned, browsable history of decisions; one extra step when deciding
 something structural.
 ```
 
+### Project UI layer (when the repository has a UI)
+
+The `interface` skill looks for this layer first; without it every screen
+falls back to the generic baseline. Add:
+
+- **Design guide:** where it lives (`docs/design-system.md` or the package's
+  docs), linked from the `CLAUDE.md` documentation map.
+- **Screen-type table** in the guide: one row per type (list, detail, form,
+  settings, dialog...) with its reference file, a real screen that passes the
+  lint. Rows without a screen yet say so, and get a file when the first one
+  exists.
+- **UI lint rules:** where they go (an ESLint file such as
+  `eslint-ui-rules.mjs`, stylelint, or the stack's own checker), so a rule the
+  guide states becomes a check instead of prose.
+- **UI vocabulary** in the `CONTEXT.md` glossary: one term per concept as the
+  user says it, and the words that leave the screen.
+
 ## 6. Next step
 
 Say the base is ready and point to the start of the flow: describe the first
