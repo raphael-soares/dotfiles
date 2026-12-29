@@ -7,8 +7,8 @@ Superpowers plugin, and the owner's preferences that win over its skills live in
 
 ## Work
 
-- New UI follows the visual pattern the system already has. A Vue screen follows
-  the repository's own AGENTS.md and `docs/PADROES-DE-TELA.md`.
+- Any screen work goes through the `interface` skill; the project's design system
+  (its skill, guide and lint) wins over it.
 - A subagent gets a closed slice (one module, one card, one question) and the same
   agent investigates and edits. Each one redoes about 26K tokens: with more than
   five at once, check whether it fits in fewer.

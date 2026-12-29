@@ -1,6 +1,6 @@
 ---
 name: user-facing-text
-description: Write or review text a person will read (end-of-task reply, PR description, screen message, email, release note) in plain Portuguese, without internal jargon. Use before sending any long text to the user ("mensagem pro usuário"), when writing a PR body, and when creating or reviewing UI copy. Does not apply to code, commits or comments.
+description: Write or review text a person will read (end-of-task reply, PR description, screen message, email, release note) in plain Portuguese, without internal jargon, and UI copy in pt-BR or English (buttons, labels, errors, empty states, confirmations). Use before sending any long text to the user ("mensagem pro usuário"), when writing a PR body, and when creating or reviewing UI copy. Does not apply to code, commits or comments.
 ---
 
 # User-facing text
@@ -76,7 +76,9 @@ is enough.
 - **PR description:** the problem, the decision and how to verify. The reviewer
   reads the diff for the rest.
 - **UI text:** the shortest sentence the person understands with no context at
-  all. Zero internal vocabulary: the reader is the customer, not the team.
+  all. Zero internal vocabulary: the reader is the customer, not the team. One
+  card per kind of text (button, label, error, empty, confirmation...) in
+  [ui-copy.md](ui-copy.md).
 
 ## Formatting
 
