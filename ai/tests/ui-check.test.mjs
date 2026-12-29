@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -288,4 +288,117 @@ test('a call without a file is a usage error', () => {
 
   assert.equal(r.status, 2)
   assert.match(r.stderr, /usage: ui-check/)
+})
+
+// Fake type checker: prints `lines` and appends one line to `marker` per run.
+function fakeTypeChecker(file, { lines = [], exit = lines.length ? 2 : 0, marker } = {}) {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(
+    file,
+    `#!/usr/bin/env node
+${marker ? `require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'run\\n')` : ''}
+process.stdout.write(${JSON.stringify(lines.map((l) => `${l}\n`).join(''))})
+process.exit(${exit})
+`,
+  )
+  chmodSync(file, 0o755)
+}
+
+function typedPackage(root, dir, scripts = {}) {
+  put(root, `${dir}/tsconfig.json`, '{}')
+  put(root, `${dir}/package.json`, JSON.stringify({ name: 'p', private: true, scripts }))
+}
+
+test('types runs the type-check script and keeps the errors of the given files', () => {
+  const root = project()
+  typedPackage(root, '.', { 'type-check': 'node check.cjs' })
+  fakeTypeChecker(join(root, 'check.cjs'), {
+    lines: ["src/a.tsx(3,5): error TS2322: Type 'x' is not assignable.", 'src/other.tsx(1,1): error TS1005: y'],
+  })
+  const file = put(root, 'src/a.tsx', 'x\n')
+  put(root, 'src/other.tsx', 'x\n')
+
+  const out = uiCheck(['types', file])
+
+  assert.equal(out, "ui-check: type errors in files you edited: 1\nsrc/a.tsx:3 TS2322: Type 'x' is not assignable.\n")
+})
+
+test('types prefers the typecheck script, then type-check, then check:types', async (t) => {
+  for (const [scripts, winner] of [
+    [{ typecheck: 'node one.cjs', 'type-check': 'node two.cjs' }, 'TS1'],
+    [{ 'type-check': 'node two.cjs', 'check:types': 'node three.cjs' }, 'TS2'],
+  ]) {
+    await t.test(Object.keys(scripts)[0], () => {
+      const root = project()
+      typedPackage(root, '.', scripts)
+      for (const [name, code] of [['one', 'TS1'], ['two', 'TS2'], ['three', 'TS3']])
+        fakeTypeChecker(join(root, `${name}.cjs`), { lines: [`a.ts(1,1): error ${code}: from ${name}`] })
+      const file = put(root, 'a.ts', 'x\n')
+
+      const out = uiCheck(['types', file])
+
+      assert.match(out, new RegExp(`^a.ts:1 ${winner}: `, 'm'))
+    })
+  }
+})
+
+test('types falls back to a local vue-tsc, then to tsc', async (t) => {
+  for (const [bins, winner] of [
+    [['vue-tsc', 'tsc'], 'vue-tsc'],
+    [['tsc'], 'tsc'],
+  ]) {
+    await t.test(bins.join(','), () => {
+      const root = project()
+      typedPackage(root, '.')
+      for (const bin of bins)
+        fakeTypeChecker(join(root, 'node_modules/.bin', bin), {
+          lines: [`\u001b[96ma.vue\u001b[0m:2:7 - \u001b[91merror\u001b[0m TS2339: from ${bin}`],
+        })
+      const file = put(root, 'a.vue', 'x\n')
+
+      const out = uiCheck(['types', file])
+
+      assert.equal(out, `ui-check: type errors in files you edited: 1\na.vue:2 TS2339: from ${winner}\n`)
+    })
+  }
+})
+
+test('types ignores files that are not type checked', () => {
+  const root = project()
+  const marker = join(root, 'ran')
+  typedPackage(root, '.', { typecheck: 'node check.cjs' })
+  fakeTypeChecker(join(root, 'check.cjs'), { lines: ['a.css(1,1): error TS1: x'], marker })
+
+  const out = uiCheck(['types', put(root, 'a.css', 'x\n'), put(root, 'b.qml', 'x\n')])
+
+  assert.equal(out, '')
+  assert.equal(spawnSync('test', ['-e', marker]).status, 1)
+})
+
+test('types runs each project once and reports its errors', () => {
+  const root = project()
+  const marker = join(root, 'ran')
+  for (const pkg of ['web', 'admin']) {
+    typedPackage(root, `packages/${pkg}`, { typecheck: 'node check.cjs' })
+    fakeTypeChecker(join(root, `packages/${pkg}/check.cjs`), { lines: [`src/a.tsx(1,1): error TS1: in ${pkg}`], marker })
+  }
+  const files = ['web', 'admin'].flatMap((pkg) => [put(root, `packages/${pkg}/src/a.tsx`, 'x\n'), put(root, `packages/${pkg}/src/b.tsx`, 'x\n')])
+
+  const out = uiCheck(['types', ...files])
+
+  assert.equal(
+    out,
+    'ui-check: type errors in files you edited: 2\npackages/admin/src/a.tsx:1 TS1: in admin\npackages/web/src/a.tsx:1 TS1: in web\n',
+  )
+  assert.equal(readFileSync(marker, 'utf8'), 'run\nrun\n')
+})
+
+test('types says so when the type check fails without type errors', () => {
+  const root = project()
+  typedPackage(root, '.', { typecheck: 'node check.cjs' })
+  fakeTypeChecker(join(root, 'check.cjs'), { lines: ['error: tsconfig.json is broken'], exit: 1 })
+
+  const out = uiCheck(['types', put(root, 'a.ts', 'x\n')])
+
+  assert.equal(out, `ui-check: type check failed to run in ${root}: error: tsconfig.json is broken\n`)
 })

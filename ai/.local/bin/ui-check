@@ -12,6 +12,9 @@ const ESLINT_EXT = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts'
 const STYLELINT_EXT = new Set(['.css', '.scss', '.vue', '.svelte'])
 const BYPASS_EXT = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte'])
 const DASH_EXT = new Set(['.tsx', '.jsx', '.vue', '.svelte', '.astro', '.html', '.qml'])
+const TYPED_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.vue', '.svelte'])
+const TYPE_SCRIPTS = ['typecheck', 'type-check', 'check:types']
+const TYPE_ERROR = [/^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/, /^(.+?):(\d+):\d+ - error (TS\d+): (.*)$/]
 
 const LINTERS = {
   eslint: {
@@ -188,9 +191,66 @@ async function edit(arg) {
   return lines.length ? `${lines.join('\n')}\n` : ''
 }
 
+function typeCommand(dir, top) {
+  const scripts = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).scripts ?? {}
+  const script = TYPE_SCRIPTS.find((name) => scripts[name])
+  if (script) return ['npm', ['run', '-s', script]]
+  for (const name of ['vue-tsc', 'tsc']) {
+    const bin = upTo(dir, top)
+      .map((d) => path.join(d, 'node_modules', '.bin', name))
+      .find((candidate) => fs.existsSync(candidate))
+    if (bin) return [bin, ['--noEmit', '--pretty', 'false']]
+  }
+  return null
+}
+
+async function typeCheck(dir, files) {
+  const repo = gitRoot(dir)
+  const command = typeCommand(dir, repo ?? path.parse(dir).root)
+  if (!command) return { problems: [], notes: [] }
+  const timeout = Number(process.env.UI_CHECK_TYPES_TIMEOUT_MS) || 180000
+  const result = await run(...command, dir, timeout)
+  if (result.timedOut) return { problems: [], notes: [`ui-check: type check timed out after ${timeout / 1000} s in ${dir}`] }
+  const output = `${result.stdout}\n${result.stderr}`.replace(/\x1b\[[0-9;]*m/g, '')
+  const errors = output.split('\n').flatMap((line) => {
+    const match = TYPE_ERROR.map((re) => re.exec(line.trim())).find(Boolean)
+    return match ? [{ file: path.resolve(dir, match[1]), line: Number(match[2]), rule: match[3], message: match[4] }] : []
+  })
+  if (result.code && !errors.length)
+    return { problems: [], notes: [`ui-check: type check failed to run in ${dir}: ${firstLine(output) ?? `exit code ${result.code}`}`] }
+  const problems = errors
+    .filter((e) => files.has(e.file))
+    .map((e) => ({ ...e, path: repo ? path.relative(repo, e.file) : e.file }))
+  return { problems, notes: [] }
+}
+
+async function types(args) {
+  const groups = new Map()
+  for (const arg of args) {
+    const file = path.resolve(arg)
+    if (!TYPED_EXT.has(path.extname(file).toLowerCase()) || !fs.existsSync(file)) continue
+    const real = fs.realpathSync(file)
+    const start = path.dirname(real)
+    const dir = upTo(start, path.parse(start).root).find(
+      (d) => fs.existsSync(path.join(d, 'tsconfig.json')) && fs.existsSync(path.join(d, 'package.json')),
+    )
+    if (!dir) continue
+    if (!groups.has(dir)) groups.set(dir, new Set())
+    groups.get(dir).add(real)
+  }
+  const results = await Promise.all([...groups].map(([dir, files]) => typeCheck(dir, files)))
+  const problems = results.flatMap((r) => r.problems)
+  const lines = [
+    ...results.flatMap((r) => r.notes),
+    ...report(`ui-check: type errors in files you edited: ${problems.length}`, problems),
+  ]
+  return lines.length ? `${lines.join('\n')}\n` : ''
+}
+
 async function main(argv) {
   const [command, ...args] = argv
   if (command === 'edit' && args.length === 1) return process.stdout.write(await edit(args[0]))
+  if (command === 'types' && args.length) return process.stdout.write(await types(args))
   process.stderr.write(`${USAGE}\n`)
   process.exitCode = 2
 }
