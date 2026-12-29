@@ -20,7 +20,7 @@ GLOBAL_SKILL_DIRS = [HOME / ".omp/agent/managed-skills", HOME / ".dotfiles/ai/sk
 
 BLOCKS = [
     "format", "static", "size", "test", "mutation", "architecture", "contract",
-    "migration", "terms", "dead", "secret", "dependency",
+    "migration", "terms", "dead", "secret", "dependency", "acceptance",
 ]
 CODE_FIELDS = {
     "queue": str, "integration": str, "production": str, "gate": str, "fast": str,
@@ -113,6 +113,9 @@ def check_gate(root, workflow, report):
             report(f"block {block} pending ({pending[block]})", f"implement block {block} in {rel} and remove it from pending")
         else:
             report(f"block {block} not implemented and not declared", "implement it in scripts/gate, or declare it in not_applicable (with a reason) or pending (with the issue)")
+    acceptance = workflow.get("acceptance") if isinstance(workflow, dict) else None
+    if "acceptance" in implemented and not (isinstance(acceptance, str) and acceptance.strip()):
+        report("workflow.json has no acceptance directory", "add the `acceptance` key with the directory of the frozen scenarios (ai/docs/gate.md)")
 
 
 JOB_KEY = re.compile(r"^(\s+)(?:[\w.-]+|\"[^\"]+\"|'[^']+')\s*:\s*(?:#.*)?$")

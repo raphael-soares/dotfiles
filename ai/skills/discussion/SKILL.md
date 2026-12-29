@@ -52,9 +52,11 @@ When the conversation converges:
    - **Build now:** `brainstorming` takes over and treats the table's decisions
      as answered, without repeating the questions.
    - **Record for later:** one issue per deliverable in the `queue` repository
-     from `workflow.json`, with the PRD in the body and the `ready-for-agent`
-     label. Without `workflow.json`, the issue goes in the repository itself,
-     with no label. Milestone per the Milestones section of the rules.
+     from `workflow.json`, with the PRD in the body. Draft the `## Scenarios`
+     table from the acceptance lines, show it, and apply `ready-for-agent` only
+     after the owner approves it. Without `workflow.json`, the issue goes in the
+     repository itself, with no label. Milestone per the Milestones section of
+     the rules.
    - **Just talk:** nothing to record.
 
 Choosing an exit authorizes only that exit. This skill does not write code.
@@ -72,6 +74,14 @@ written in Portuguese, as the issue's readers are.
 ## Aceite
 - [ ] <comportamento que quem usa observa, nunca camada técnica>
 
+## Scenarios
+| id | given | when | then |
+|---|---|---|---|
+| A1.1 | <estado de partida> | <ação de quem usa> | <o que observa> |
+
+## Semantic mutants
+- M1: <comportamento errado que os testes precisam pegar>
+
 ## Restrições e decisões
 <o que já foi decidido na conversa, com o motivo; some se não houver>
 
@@ -82,3 +92,14 @@ Repos: <nomes do campo `repos` do workflow.json, separados por vírgula>
 ```
 
 The `Repos:` line only appears when `workflow.json` has `repos`.
+
+`queue` parses `## Scenarios`, `## Semantic mutants` and the column names, so
+they stay in English; the cells follow the PRD's language.
+
+- Ids are `A<acceptance line>.<k>`. A multi-repo issue adds a `repo` column with
+  names from `Repos:`.
+- A bug's table is one row: the reproduction.
+- No observable behaviour change: the section holds one line,
+  `No behaviour change: <reason>`, and no table.
+- `## Semantic mutants` only when Risk names money, permission, authentication
+  or tenant: 1 to 3 lines, each a wrong behaviour, not a code patch.
