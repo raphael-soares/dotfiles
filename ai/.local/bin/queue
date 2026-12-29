@@ -25,6 +25,8 @@ LABEL_IN_PROGRESS = "in-progress"
 MARKER_PREFIX = "<!-- queue:"
 MARKER_OWNER = "<!-- queue:owner -->"
 MARKER_QUESTION = "<!-- queue:question -->"
+LABEL_OWNER_REVIEW = "owner-review"
+STATE_DIR = Path.home() / ".local" / "state" / "queue"
 NEXT_SEARCH = f"is:open label:{LABEL_READY} -is:blocked"
 ISSUE_FIELDS = "number,title,milestone,body,assignees,comments"
 
@@ -47,6 +49,28 @@ Issue {queue}#{n} already has work started in the worktrees {list}. Read the iss
 
 FIX_PROMPT = """\
 PR {repo}#{pr} of issue {queue}#{n} went red. Wait output: {file}. Fix the cause, run the "fast" command and the test that failed, commit and push. Do not wait for CI. If the failure does not come from your diff (broken dev branch, infrastructure), comment on the PR with the evidence and finish without changing code."""
+
+INSTRUCTIONS = Path.home() / ".dotfiles" / "ai" / ".omp"
+ACCEPTANCE_CAP = ("5", "45m")
+MARKER_FROZEN = "<!-- queue:acceptance-frozen {slug} {sha} -->"
+FROZEN_TRAILER = "Acceptance-frozen: {queue}#{n}"
+
+ACCEPTANCE_PROMPT = """\
+You are the acceptance session for issue {queue}#{n}. Read and follow {instructions} before anything else.
+Worktrees ready on branch queue/{n}: {list}.
+Acceptance directory of each repository: {dirs}.
+Commit in each repository with the trailer "Acceptance-frozen: {queue}#{n}" and the "Acceptance-red:" trailer, then git push -u origin queue/{n}. Do not open a PR. Finish."""
+
+MUTANTS_CAP = ("5", "45m")
+MUTANT_ROUNDS = 2
+
+MUTANTS_PROMPT = """\
+You are the mutants session for issue {queue}#{n}. Read and follow {instructions} before anything else.
+Worktrees and the PR head each one is at: {list}.
+Post the results on issue {queue}#{n} and finish. Do not commit, push or leave any change."""
+
+FIX_MUTANT_PROMPT = """\
+Semantic mutants {ids} of issue {queue}#{n} survived: the tests pass with that wrong behaviour. Read the issue's `## Semantic mutants` and the latest <!-- queue:mutants --> comments. Add a test that fails under each surviving mutant, outside the acceptance directory, without changing frozen files. Run the "fast" command, commit and push. Do not wait for CI. Finish."""
 
 
 class QueueError(Exception):
@@ -91,6 +115,234 @@ def invalid_repos_reason(names, repos):
     if outside:
         return f"`Repos:` names {', '.join(outside)}, which is not in workflow.json (repos: {', '.join(repos)})"
     return None
+
+
+@dataclass(frozen=True)
+class Row:
+    id: str
+    repo: str | None
+    given: str
+    when: str
+    then: str
+
+
+SCENARIOS, MUTANTS = "Scenarios", "Semantic mutants"
+NO_BEHAVIOUR = "No behaviour change:"
+ROW_ID = re.compile(r"^A\d+\.\d+$")
+MUTANT_LINE = re.compile(r"^\s*[-*]\s*(M\d+)\s*:\s*\S")
+MUTANTS_MAX = 3
+
+
+def section(body, heading):
+    lines = (body or "").replace("\r\n", "\n").split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() == f"## {heading}":
+            rest = []
+            for other in lines[i + 1:]:
+                if other.startswith("## "):
+                    break
+                rest.append(other)
+            return "\n".join(rest)
+    return None
+
+
+def table_cells(line):
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|") and not line.endswith("\\|"):
+        line = line[:-1]
+    return [" ".join(c.replace("\\|", "|").split()) for c in re.split(r"(?<!\\)\|", line)]
+
+
+def parse_table(text):
+    lines = [l for l in (text or "").replace("\r\n", "\n").split("\n") if l.strip().startswith("|")]
+    if not lines:
+        return None
+    header = [c.lower() for c in table_cells(lines[0])]
+    missing = [c for c in ("id", "given", "when", "then") if c not in header]
+    if missing:
+        raise ValueError(f"the scenario table has no column {', '.join(missing)} (columns: id | given | when | then, optional repo)")
+    rows = []
+    for line in lines[1:]:
+        cells = table_cells(line)
+        if any(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells if c):
+            continue
+        cells += [""] * (len(header) - len(cells))
+        get = lambda name: cells[header.index(name)] if name in header else None
+        rows.append(Row(get("id"), get("repo") or None, get("given"), get("when"), get("then")))
+    return rows
+
+
+def scenarios_of(body):
+    text = section(body, SCENARIOS)
+    if text is None:
+        return [], f"the issue has no `## {SCENARIOS}` section: add the approved table, or `{NO_BEHAVIOUR} <reason>`"
+    first = next((l.strip() for l in text.split("\n") if l.strip()), "")
+    if first.startswith(NO_BEHAVIOUR):
+        if not first[len(NO_BEHAVIOUR):].strip():
+            return [], f"`{NO_BEHAVIOUR}` needs a reason after the colon"
+        return [], None
+    try:
+        rows = parse_table(text)
+    except ValueError as e:
+        return [], str(e)
+    if not rows:
+        return [], f"`## {SCENARIOS}` has no rows: add the approved table, or `{NO_BEHAVIOUR} <reason>`"
+    seen = set()
+    for row in rows:
+        if not ROW_ID.match(row.id):
+            return [], f"scenario id {row.id!r} is not in the form A<line>.<k>"
+        if row.id in seen:
+            return [], f"scenario id {row.id} appears twice"
+        seen.add(row.id)
+    return rows, None
+
+
+def repo_rows(rows, name):
+    return [r for r in rows if r.repo is None or r.repo == name]
+
+
+def scenarios_repo_reason(rows, names):
+    if len(names) > 1 and any(r.repo is None for r in rows):
+        return f"the issue touches {', '.join(names)}: the scenario table needs a `repo` column"
+    outside = sorted({r.repo for r in rows if r.repo is not None and r.repo not in names})
+    if outside:
+        return f"the scenario table names {', '.join(outside)}, which is not in `Repos:` ({', '.join(names)})"
+    return None
+
+
+def mutants_of(body):
+    text = section(body, MUTANTS)
+    if text is None:
+        return [], None
+    ids = [m.group(1) for m in (MUTANT_LINE.match(l) for l in text.split("\n")) if m]
+    if not ids:
+        return [], f"`## {MUTANTS}` has no line `- M<k>: <wrong behaviour>`"
+    if len(ids) > MUTANTS_MAX:
+        return [], f"`## {MUTANTS}` has {len(ids)} mutants; keep 1 to {MUTANTS_MAX}"
+    if len(set(ids)) != len(ids):
+        return [], f"`## {MUTANTS}` repeats a mutant id"
+    return ids, None
+
+
+def belongs_to(path, n):
+    return str(n) in re.findall(r"\d+", Path(path).name)
+
+
+def under(path, directory):
+    return path.startswith(directory.rstrip("/") + "/")
+
+
+def frozen_violations(n, directory, pr_paths, after_paths):
+    reasons = {}
+    for p in pr_paths:
+        if not under(p, directory):
+            continue
+        if not belongs_to(p, n):
+            reasons[p] = f"{p} belongs to another issue's frozen scenarios"
+        elif after_paths is None:
+            reasons[p] = f"{p} is under the acceptance directory, but this issue froze no scenarios in this repository"
+    for p in after_paths or []:
+        if under(p, directory) and belongs_to(p, n) and p not in reasons:
+            reasons[p] = f"{p} changed after the acceptance freeze"
+    return list(reasons.values())
+
+
+def copy_reason(n, expected, found_text):
+    if found_text is None:
+        return f"{n}.md is missing from the acceptance directory"
+    try:
+        found = parse_table(found_text) or []
+    except ValueError as e:
+        return f"{n}.md: {e}"
+    key = lambda r: (r.id, r.given, r.when, r.then)
+    want, have = {key(r) for r in expected}, {key(r) for r in found}
+    differ = sorted({k[0] for k in want ^ have})
+    if differ:
+        return f"{n}.md differs from the issue's `## {SCENARIOS}` table on {', '.join(differ)}"
+    return None
+
+
+MARKER_LINE = re.compile(r"^<!-- queue:([\w-]+) (\S+) ([0-9a-f]{7,40}) -->")
+
+
+def markers(comments, kind, slug):
+    found = []
+    for c in comments:
+        body = (c.get("body") or "").lstrip()
+        m = MARKER_LINE.match(body)
+        if m and m.group(1) == kind and m.group(2) == slug:
+            found.append((m.group(3), c.get("createdAt") or "", body))
+    return sorted(found, key=lambda f: f[1])
+
+
+def mutant_results(body):
+    return {m.group(1): m.group(2).lower() for m in re.finditer(r"^\s*(M\d+)\s*:\s*(killed|survived)\b", body, re.M | re.I)}
+
+
+def merge_results(results, found):
+    for k, v in found.items():
+        if results.get(k) != "survived":
+            results[k] = v
+
+
+def mutants_reason(ids, results):
+    missing = [i for i in ids if i not in results]
+    survived = [i for i in ids if results.get(i) == "survived"]
+    parts = []
+    if missing:
+        parts.append(f"no mutants result for {', '.join(missing)}")
+    if survived:
+        parts.append(f"mutants survived: {', '.join(survived)}")
+    return "; ".join(parts) or None
+
+
+class Store:
+    def __init__(self, queue_repo, root=None, readonly=False):
+        root = Path(root) if root else STATE_DIR
+        name = queue_repo.replace("/", "-")
+        self.path = root / f"{name}.json"
+        self.metrics = root / f"{name}-metrics.jsonl"
+        self.readonly = readonly
+
+    def _all(self):
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
+    def _write(self, data):
+        if self.readonly:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2))
+        os.replace(tmp, self.path)
+
+    def get(self, n):
+        entry = self._all().get(str(n)) or {}
+        for key in ("frozen", "mutants", "review"):
+            entry.setdefault(key, {})
+        return entry
+
+    def put(self, n, entry):
+        data = self._all()
+        data[str(n)] = entry
+        self._write(data)
+
+    def drop(self, n):
+        data = self._all()
+        if data.pop(str(n), None) is not None:
+            self._write(data)
+
+    def metric(self, n, event, **fields):
+        if self.readonly:
+            return
+        self.metrics.parent.mkdir(parents=True, exist_ok=True)
+        line = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "issue": n, "event": event, **fields}
+        with self.metrics.open("a") as f:
+            f.write(json.dumps(line) + "\n")
 
 
 def decide_ci(code, fixes_done, retries_done):
@@ -170,6 +422,18 @@ def resume_prompt(queue, n, items, integ):
     )
 
 
+def acceptance_prompt(queue, n, items, dirs):
+    return ACCEPTANCE_PROMPT.format(
+        queue=queue, n=n, instructions=INSTRUCTIONS / "acceptance.md", list=worktree_list(items),
+        dirs="; ".join(f"{slug}: {d}" for slug, d in dirs.items()),
+    )
+
+
+def mutants_prompt(queue, n, heads):
+    listing = "; ".join(f"{path} ({slug}, head {sha})" for path, slug, sha in heads)
+    return MUTANTS_PROMPT.format(queue=queue, n=n, instructions=INSTRUCTIONS / "mutants.md", list=listing)
+
+
 def waiting_on(assignees, login, prs, comments):
     if all_merged(prs):
         return "close: all PRs merged"
@@ -231,18 +495,23 @@ class Project:
             self.repos = {self.dir.name: Repo(self.dir.name, slug, self.dir)}
         self.gh_cwd = next(iter(self.repos.values())).path
 
-    def integration(self, name):
+    def setting(self, name, key):
         repo_workflow = self.repos[name].path / "workflow.json"
-        source = self.workflow
-        if repo_workflow.exists():
-            source = read_json(repo_workflow)
-        value = source.get("integration")
+        source = read_json(repo_workflow) if repo_workflow.exists() else self.workflow
+        return source.get(key), repo_workflow
+
+    def integration(self, name):
+        value, repo_workflow = self.setting(name, "integration")
         if not value:
             raise QueueError(
                 f"no `integration` for {name}: {repo_workflow} needs that field "
                 f"(or the field in the project workflow.json)"
             )
         return value
+
+    def acceptance_dir(self, name):
+        value, _ = self.setting(name, "acceptance")
+        return value.rstrip("/") if isinstance(value, str) and value.strip() else None
 
     def worktree(self, repo, n):
         return Path.home() / ".workmux" / repo.name / f"queue-{n}"
@@ -253,6 +522,13 @@ class Queue:
         self.p = project
         self.dry_run = dry_run
         self._login = None
+        self.store = Store(project.queue, readonly=dry_run)
+
+    def git(self, path, *args):
+        r = execute(["git", "-C", str(path), *args], timeout=300)
+        if r.returncode != 0:
+            raise QueueError(f"git {' '.join(args[:2])} in {path} failed: {(r.stderr or r.stdout).strip()}")
+        return r.stdout
 
     def gh(self, *args, stdin=None):
         r = execute(["gh", *args], cwd=self.p.gh_cwd, stdin=stdin, timeout=90)
@@ -313,6 +589,7 @@ class Queue:
     def hand_to_owner(self, issue, reason, remove_ready=False):
         n = str(issue["number"])
         reason = " ".join(reason.split())
+        self.store.metric(issue["number"], "owner", reason=reason)
         args = ["gh", "issue", "edit", n, "-R", self.p.queue, "--add-assignee", self.login()]
         if remove_ready:
             args += ["--remove-label", LABEL_READY]
@@ -363,6 +640,7 @@ class Queue:
         if closes_empty_milestone(milestone):
             self.close_empty_milestone(milestone["number"])
         self.board(issue["number"])
+        self.store.drop(issue["number"])
 
     def remove_worktree(self, repo, n):
         path = self.p.worktree(repo, n)
@@ -455,6 +733,7 @@ class Queue:
             if action == FIX:
                 fixes += 1
                 prompt = FIX_PROMPT.format(repo=repo.slug, pr=pr["number"], queue=self.p.queue, n=n, file=file)
+                self.store.metric(n, "fix", repo=repo.slug, pr=pr["number"], round=fixes)
                 self.session("fix", n, path, EXECUTOR_MODEL, FIX_CAP, prompt)
                 continue
             if action == RETRY:
@@ -484,6 +763,9 @@ class Queue:
         if not names and len(self.p.repos) == 1 and not self.p.workflow.get("repos"):
             names = list(self.p.repos)
         reason = invalid_repos_reason(names, self.p.repos)
+        if not reason:
+            rows, reason = scenarios_of(issue.get("body"))
+            reason = reason or scenarios_repo_reason(rows, names) or mutants_of(issue.get("body"))[1]
         if reason:
             self.hand_to_owner(issue, reason, remove_ready=not resumed)
             return
@@ -499,6 +781,8 @@ class Queue:
             ])
         self.board(n)
         items = self.ensure_worktrees(n, repos, integ)
+        if not self.freeze(issue, repos, items, rows, resumed):
+            return
         first = Path(items[0][0])
         resume = resume_prompt(self.p.queue, n, items, integ)
         opening = resume if resumed else run_prompt(self.p.queue, n, items, integ)
@@ -521,18 +805,78 @@ class Queue:
                 self.hand_to_owner(issue, "session ended without a PR")
             return
         self.board(n)
-        for pr in open_prs:
+        if not self.wait_all(issue, repos, open_prs):
+            return
+        ids, _ = mutants_of(issue.get("body"))
+        if ids and not self.mutants(issue, ids, open_prs, repos):
+            return
+        self.finish(issue, repos)
+
+    def wait_all(self, issue, repos, prs):
+        n = issue["number"]
+        for pr in prs:
             repo = pr["repo"]
             result, reason = self.wait_for_ci(n, pr, repo, self.p.worktree(repo, n))
             if result == REEVALUATE:
-                if self.close_if_merged(issue, repos):
-                    return
-                self.hand_to_owner(issue, reason)
-                return
+                if not self.close_if_merged(issue, repos):
+                    self.hand_to_owner(issue, reason)
+                return False
             if result == OWNER:
                 self.hand_to_owner(issue, reason)
-                return
-        self.finish(issue, repos)
+                return False
+        return True
+
+    def head_of(self, repo, pr):
+        return self.gh("pr", "view", str(pr), "-R", repo.slug, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+
+    def mutants(self, issue, ids, prs, repos):
+        n = issue["number"]
+        for round_ in range(MUTANT_ROUNDS + 1):
+            heads = [(str(self.p.worktree(pr["repo"], n)), pr["repo"].slug, self.head_of(pr["repo"], pr["number"])) for pr in prs]
+            earlier = self.issue_comments(n)
+            seen = {slug: {(m[1], m[2]) for m in markers(earlier, "mutants", slug)} for _, slug, _ in heads}
+            self.session("mutants", n, Path(heads[0][0]), EXECUTOR_MODEL, MUTANTS_CAP, mutants_prompt(self.p.queue, n, heads))
+            comments = self.issue_comments(n)
+            entry = self.store.get(n)
+            results = {}
+            for _, slug, head in heads:
+                fresh = [m for m in markers(comments, "mutants", slug) if head.startswith(m[0]) and (m[1], m[2]) not in seen[slug]]
+                if fresh:
+                    found = mutant_results(fresh[-1][2])
+                    entry["mutants"][slug] = {"sha": head, "results": found}
+                    merge_results(results, found)
+            self.store.put(n, entry)
+            survived = [i for i in ids if results.get(i) == "survived"]
+            missing = [i for i in ids if i not in results]
+            self.store.metric(n, "mutants", round=round_, survived=survived, missing=missing)
+            reason = mutants_reason(ids, results)
+            if not reason:
+                return True
+            if missing or round_ == MUTANT_ROUNDS:
+                self.hand_to_owner(issue, f"semantic mutants after {round_} fix rounds: {reason}")
+                return False
+            prompt = FIX_MUTANT_PROMPT.format(queue=self.p.queue, n=n, ids=", ".join(survived))
+            self.session("fix", n, Path(heads[0][0]), EXECUTOR_MODEL, FIX_CAP, prompt)
+            if not self.wait_all(issue, repos, prs):
+                return False
+        return False
+
+    def mutants_check(self, n, data, heads):
+        ids, _ = mutants_of(data.get("body"))
+        if not ids:
+            return None
+        entry = self.store.get(n)
+        results = {}
+        for slug, head in heads.items():
+            stored = entry["mutants"].get(slug)
+            if stored and stored["sha"] == head:
+                merge_results(results, stored["results"])
+                continue
+            found = [m for m in markers(data.get("comments") or [], "mutants", slug) if head.startswith(m[0])]
+            if found:
+                merge_results(results, mutant_results(found[-1][2]))
+        reason = mutants_reason(ids, results)
+        return f"semantic mutants: {reason}" if reason else None
 
     def issue_comments(self, n):
         found = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "comments")
@@ -545,6 +889,113 @@ class Queue:
             return True
         return False
 
+    def freeze(self, issue, repos, items, rows, resumed):
+        n = issue["number"]
+        entry = self.store.get(n)
+        dirs = {}
+        for r in repos:
+            directory = self.p.acceptance_dir(r.name)
+            if directory and repo_rows(rows, r.name) and not (resumed and r.slug in entry["frozen"]):
+                dirs[r.slug] = directory
+        if not dirs:
+            return True
+        chosen = [item for item in items if item[1] in dirs]
+        prompt = acceptance_prompt(self.p.queue, n, chosen, dirs)
+        before = {path: self.git(path, "rev-parse", "HEAD").strip() for path, _, _ in chosen}
+        rc, _ = self.session("acceptance", n, Path(chosen[0][0]), EXECUTOR_MODEL, ACCEPTANCE_CAP, prompt)
+        if self.dry_run:
+            return True
+        trailer = FROZEN_TRAILER.format(queue=self.p.queue, n=n)
+        names = {r.slug: r.name for r in repos}
+        for path, slug, base in chosen:
+            out = self.git(path, "log", "--format=%H%x00%B%x01", "HEAD", f"^origin/{base}", f"^{before[path]}")
+            commits = [c.strip().split("\x00", 1) for c in out.split("\x01") if c.strip()]
+            found = next((c for c in commits if len(c) == 2 and trailer in c[1].splitlines()), None)
+            if not found:
+                if session_asked_owner(self.issue_comments(n)):
+                    self.mutate(["gh", "issue", "edit", str(n), "-R", self.p.queue, "--add-assignee", self.login()])
+                    self.board(n)
+                else:
+                    self.hand_to_owner(issue, f"the acceptance session ended (code {rc}) without a frozen commit for {slug}")
+                return False
+            sha, message = found
+            red = re.search(r"^Acceptance-red:\s*(.*)$", message, re.M)
+            red_ids = [x.strip() for x in red.group(1).split(",") if x.strip() and x.strip().lower() != "none"] if red else []
+            self.mutate(["git", "-C", path, "push", "-u", "origin", f"queue/{n}"])
+            body = MARKER_FROZEN.format(slug=slug, sha=sha) + f"\nAcceptance tests frozen at {sha}."
+            url = self.mutate(["gh", "issue", "comment", str(n), "-R", self.p.queue, "--body", body]).strip()
+            entry["frozen"][slug] = {"sha": sha, "url": url}
+            self.store.put(n, entry)
+            self.store.metric(n, "frozen", repo=slug, rows=len(repo_rows(rows, names[slug])), red=red_ids)
+        return True
+
+    def verify(self, n, repo, pr, data):
+        view = self.gh_json("pr", "view", str(pr), "-R", repo.slug, "--json", "headRefOid,baseRefName,labels")
+        head, base = view["headRefOid"], view["baseRefName"]
+        if any(l.get("name") == LABEL_OWNER_REVIEW for l in view.get("labels") or []):
+            return head, [f"labelled {LABEL_OWNER_REVIEW}: only the owner merges it or removes the label"]
+        entry = self.store.get(n)
+        if entry["review"].get(f"{repo.slug}#{pr}") == head:
+            return head, []
+        reasons = []
+        directory = self.p.acceptance_dir(repo.name)
+        if directory:
+            if not repo.path.is_dir():
+                raise QueueError(f"repository of {repo.name} does not exist at {repo.path}")
+            rows, _ = scenarios_of(data.get("body"))
+            mine = repo_rows(rows, repo.name)
+            self.git(repo.path, "fetch", "origin", base, f"pull/{pr}/head")
+            merge_base = self.git(repo.path, "merge-base", f"origin/{base}", head).strip()
+            pr_paths = self.git(repo.path, "diff", "--no-renames", "--name-only", merge_base, head).splitlines()
+            stored = entry["frozen"].get(repo.slug)
+            found = markers(data.get("comments") or [], "acceptance-frozen", repo.slug)
+            sha = stored["sha"] if stored else (found[-1][0] if found else None)
+            after = self.git(repo.path, "diff", "--no-renames", "--name-only", sha, head).splitlines() if sha else None
+            if mine and not sha:
+                reasons.append(f"no acceptance freeze is recorded for {repo.slug}")
+            reasons += frozen_violations(n, directory, pr_paths, after)
+            if mine:
+                shown = execute(["git", "-C", str(repo.path), "show", f"{head}:{directory}/{n}.md"])
+                reason = copy_reason(n, mine, shown.stdout if shown.returncode == 0 else None)
+                if reason:
+                    reasons.append(reason)
+        return head, reasons
+
+    def flag_review(self, n, issue, repo, pr, head, reasons):
+        self.mutate([
+            "gh", "label", "create", LABEL_OWNER_REVIEW, "-R", repo.slug, "--color", "d93f0b",
+            "--description", "Changes frozen acceptance scenarios: only the owner merges", "--force",
+        ])
+        self.mutate(["gh", "pr", "edit", str(pr), "-R", repo.slug, "--add-label", LABEL_OWNER_REVIEW, "--add-assignee", self.login()])
+        entry = self.store.get(n)
+        entry["review"][f"{repo.slug}#{pr}"] = head
+        self.store.put(n, entry)
+        self.store.metric(n, "owner_review", repo=repo.slug, pr=pr, reasons=reasons)
+        if issue:
+            self.hand_to_owner(issue, f"PR {repo.slug}#{pr} needs owner review: " + "; ".join(reasons))
+
+    def check(self, n, targets):
+        by_slug = {r.slug: r for r in self.p.repos.values()}
+        data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
+        flagged = False
+        heads = {}
+        for target in targets:
+            slug, _, number = target.partition("#")
+            if slug not in by_slug or not number.isdigit():
+                raise QueueError(f"{target} is not <owner/repo>#<pr> of a repository in workflow.json ({', '.join(by_slug)})")
+            head, reasons = self.verify(n, by_slug[slug], int(number), data)
+            heads[slug] = head
+            if reasons:
+                flagged = True
+                self.flag_review(n, None, by_slug[slug], int(number), head, reasons)
+                print(f"{target}: owner review", *(f"  {r}" for r in reasons), sep="\n")
+            else:
+                print(f"{target}: ok")
+        reason = self.mutants_check(n, data, heads)
+        if reason:
+            print(reason)
+        return 1 if flagged or reason else 0
+
     def finish(self, issue, repos):
         n = issue["number"]
         open_prs = self.prs_of_issue(n, repos, "open")
@@ -552,6 +1003,18 @@ class Queue:
             if self.close_if_merged(issue, repos):
                 return
             self.hand_to_owner(issue, "no open PR to merge")
+            return
+        data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
+        heads = {}
+        for pr in open_prs:
+            head, reasons = self.verify(n, pr["repo"], pr["number"], data)
+            if reasons:
+                self.flag_review(n, issue, pr["repo"], pr["number"], head, reasons)
+                return
+            heads[pr["repo"].slug] = head
+        reason = self.mutants_check(n, data, heads)
+        if reason:
+            self.hand_to_owner(issue, reason)
             return
         for pr in open_prs:
             label = f"{pr['repo'].slug}#{pr['number']}"
@@ -639,6 +1102,10 @@ def main(argv=None):
     run.add_argument("--one", action="store_true", help="process a single issue")
     run.add_argument("--max", type=int, metavar="N", help="process at most N issues")
     run.add_argument("--dry-run", action="store_true", help="print the actions without changing anything")
+    check = sub.add_parser("check", help="check PRs of an issue against its frozen acceptance scenarios")
+    check.add_argument("dir")
+    check.add_argument("issue", type=int)
+    check.add_argument("prs", nargs="+", metavar="owner/repo#pr")
     args = ap.parse_args(argv)
     try:
         project = Project(args.dir)
@@ -654,6 +1121,8 @@ def main(argv=None):
         if args.command == "status":
             queue.status()
             return 0
+        if args.command == "check":
+            return queue.check(args.issue, args.prs)
         held = lock(project)
         if held is None:
             print(f"queue: an executor is already running for {project.queue}", file=sys.stderr)

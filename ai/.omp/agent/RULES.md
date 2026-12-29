@@ -20,12 +20,27 @@ to it.
   starts from its PRD. Without an issue, create one with the PRD (`discussion` format)
   without asking and without `ready-for-agent`, unless told "no issue". Without
   `workflow.json`, plain Superpowers.
+- The PRD of a repo with `workflow.json` carries `## Scenarios` (and `## Semantic
+  mutants` when Risk names money, permission, authentication or tenant), in the
+  `discussion` format. You draft the table; `ready-for-agent` only after the owner
+  approves it.
 - With an issue: branch and spec carry the number, the PR carries `Closes #N`. Spec
   in `docs/superpowers/specs/` (versioned); plan in `.scratch/` (not versioned).
 - `workflow.json` with `board`: label `investigating` while discussing,
   `in-progress` while implementing, and `board sync . <N>` after each change.
 - A question to the owner goes in one `ask` call, one per call: named options with
   tradeoff and a marked recommendation, or a text field if it is open-ended.
+
+## Acceptance
+
+- Files under the `acceptance` directory of `workflow.json` are frozen. Never edit
+  them; a wrong row is a deviation from the spec.
+- Interactive, after the design is approved and before `writing-plans`: a fresh
+  subagent gets only the scenarios, `workflow.json` and
+  `~/.dotfiles/ai/.omp/acceptance.md` (an exception to the subagent rule above).
+  Then `gh issue comment` with `<!-- queue:acceptance-frozen <owner/repo> <sha> -->`.
+- Issue with mutants, after green: a fresh subagent with `~/.dotfiles/ai/.omp/mutants.md`.
+- Before merging: `queue check <project dir> <issue> <owner/repo>#<pr>`.
 
 ## Expensive decision
 
@@ -42,8 +57,9 @@ expensive decisions goes back to conversation.
 - Without a merge request, open the PR and finish. With one, `pr-watch <owner/repo> <pr>`
   in one call and merge when it turns green.
 - The PR carries, in this order: what changes for the user (up to five lines),
-  decisions made alone, proof (test written kept apart from test run), what was
-  not done.
+  decisions made alone, proof (test written kept apart from test run; with
+  scenarios, first `id -> test -> result` per row and the mutants comment link),
+  what was not done.
 - Red or missing CI, a production base, a direct push to `dev`/`main`/`master`,
   `--admin` and `--no-verify` go through the omp gate. If the owner authorized it,
   run it and let the gate ask; do not refuse on your own.

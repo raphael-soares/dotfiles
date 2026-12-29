@@ -142,7 +142,7 @@ function mergeRule(args: string[], dir: string, sh: Sh): string | undefined {
         ...(selector ? [selector] : []),
         ...(repoArg ? ["-R", repoArg] : []),
         "--json",
-        "url,baseRefName,statusCheckRollup",
+        "url,baseRefName,statusCheckRollup,labels",
       ],
       dir,
     );
@@ -150,6 +150,10 @@ function mergeRule(args: string[], dir: string, sh: Sh): string | undefined {
       return "Could not query the PR before merging, so the merge is blocked. Check the CI or leave it to the owner.";
     }
     const pr = JSON.parse(query.out);
+    const labels: { name?: string }[] = pr.labels ?? [];
+    if (labels.some((l) => l.name === "owner-review")) {
+      return "The PR is labelled `owner-review`: it changes frozen acceptance scenarios. Only the owner merges it or removes the label.";
+    }
     const base: string = pr.baseRefName;
     const repo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\//.exec(pr.url)?.[1];
     if (!repo || !base) throw new Error("PR without url or base");

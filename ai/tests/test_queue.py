@@ -185,6 +185,132 @@ class SessionAndPrompts(unittest.TestCase):
         self.assertIn("replied", queue.waiting_on(["me"], "me", [], [{"body": "go"}]))
         self.assertIn("CI", queue.waiting_on([], "me", [pr("OPEN")], []))
 
+TABLE = "## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n| A2.1 | lock on | clinic schedules | refused |\n"
+
+
+class Scenarios(unittest.TestCase):
+    def test_rows_from_table(self):
+        rows, reason = queue.scenarios_of("## Problema\nx\n\n" + TABLE + "\n## Risco\nnenhum\n")
+        self.assertIsNone(reason)
+        self.assertEqual(rows, [queue.Row("A2.1", None, "lock on", "clinic schedules", "refused")])
+
+    def test_crlf_body_gives_same_rows(self):
+        self.assertEqual(queue.scenarios_of(TABLE.replace("\n", "\r\n")), queue.scenarios_of(TABLE))
+
+    def test_escaped_pipe_alignment_and_missing_trailing_pipe(self):
+        body = "## Scenarios\n| id | given | when | then\n|:---|---|---:|---|\n| A1.1 | a \\| b | x | y\n"
+        rows, reason = queue.scenarios_of(body)
+        self.assertIsNone(reason)
+        self.assertEqual(rows[0].given, "a | b")
+        self.assertEqual(rows[0].then, "y")
+
+    def test_no_behaviour_change(self):
+        self.assertEqual(queue.scenarios_of("## Scenarios\nNo behaviour change: copy rename\n"), ([], None))
+
+    def test_reasons(self):
+        for body, fragment in [
+            ("## Problema\nx", "## Scenarios"),
+            ("## Scenarios\nNo behaviour change:\n", "reason"),
+            ("## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n", "no rows"),
+            ("## Scenarios\n| id | when | then |\n|---|---|---|\n| A1.1 | x | y |\n", "given"),
+            ("## Scenarios\n| id | given | when | then |\n|---|---|---|---|\n| 1 | a | b | c |\n", "A<line>.<k>"),
+            (TABLE + "| A2.1 | a | b | c |\n", "A2.1"),
+        ]:
+            self.assertIn(fragment, queue.scenarios_of(body)[1])
+
+    def test_repo_column(self):
+        body = "## Scenarios\n| id | repo | given | when | then |\n|---|---|---|---|---|\n| A1.1 | api | a | b | c |\n| A1.2 | frontend | a | b | c |\n"
+        rows, _ = queue.scenarios_of(body)
+        self.assertEqual([r.id for r in queue.repo_rows(rows, "api")], ["A1.1"])
+        self.assertIsNone(queue.scenarios_repo_reason(rows, ["api", "frontend"]))
+        self.assertIn("backend", queue.scenarios_repo_reason([queue.Row("A1.1", "backend", "a", "b", "c")], ["api"]))
+        self.assertIn("repo", queue.scenarios_repo_reason(queue.scenarios_of(TABLE)[0], ["api", "frontend"]))
+
+
+class Mutants(unittest.TestCase):
+    def test_mutants(self):
+        self.assertEqual(queue.mutants_of("## Semantic mutants\n- M1: counts one clinic\n- M2: x\n"), (["M1", "M2"], None))
+        self.assertEqual(queue.mutants_of("no section"), ([], None))
+        self.assertIn("M<k>", queue.mutants_of("## Semantic mutants\n\n")[1])
+        self.assertIn("3", queue.mutants_of("## Semantic mutants\n" + "".join(f"- M{i}: x\n" for i in range(1, 5)))[1])
+
+D = "src/test/java/br/teajudo/acceptance"
+
+
+class FreezeCheck(unittest.TestCase):
+    def test_changed_after_freeze(self):
+        self.assertEqual(len(queue.frozen_violations(797, D, [f"{D}/797.md"], [f"{D}/Acceptance797Test.java"])), 1)
+
+    def test_own_files_added_by_freeze_pass(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}/797.md", f"{D}/Acceptance797Test.java", "src/main/X.java"], []), [])
+
+    def test_other_issue_file(self):
+        self.assertIn(f"{D}/Acceptance79Test.java", queue.frozen_violations(797, D, [f"{D}/Acceptance79Test.java"], [])[0])
+
+    def test_no_behaviour_issue_touching_frozen_dir(self):
+        self.assertEqual(len(queue.frozen_violations(797, D, [f"{D}/79.md", f"{D}/797.md"], None)), 2)
+
+    def test_directory_prefix_is_not_a_sibling(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}-old/Acceptance79Test.java"], None), [])
+
+    def test_other_issue_file_merged_from_base_after_freeze_passes(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}/797.md"], [f"{D}/800.md", f"{D}/Acceptance800Test.java"]), [])
+
+    def test_empty_row_is_not_a_separator(self):
+        rows = queue.parse_table("| id | given | when | then |\n|---|---|---|---|\n| | | | |\n| A1.1 | a | b | c |\n")
+        self.assertEqual([r.id for r in rows], ["", "A1.1"])
+
+    def test_belongs_to_is_a_whole_number(self):
+        self.assertTrue(queue.belongs_to("a/Acceptance797Test.java", 797))
+        self.assertFalse(queue.belongs_to("a/Acceptance7970Test.java", 797))
+
+    def test_copy_matches_whitespace_and_order_insensitively(self):
+        rows = [queue.Row("A1.1", None, "a", "b", "c"), queue.Row("A1.2", None, "d", "e", "f")]
+        text = "| id | given | when | then |\n|---|---|---|---|\n| A1.2 | d | e |  f |\n| A1.1 | a  | b | c |\n"
+        self.assertIsNone(queue.copy_reason(797, rows, text))
+        self.assertIn("A1.2", queue.copy_reason(797, rows, text.replace("|  f |", "| g |")))
+        self.assertIn("797.md", queue.copy_reason(797, rows, None))
+
+    def test_markers_by_kind_and_repo(self):
+        c = [{"body": "<!-- queue:acceptance-frozen TEAjudo/api abc1234 -->\nfrozen", "createdAt": "1"},
+             {"body": "<!-- queue:acceptance-frozen TEAjudo/frontend def5678 -->", "createdAt": "2"},
+             {"body": "<!-- queue:mutants TEAjudo/api 1111111 -->", "createdAt": "3"},
+             {"body": "<!-- queue:acceptance-frozen TEAjudo/api 9999999 -->", "createdAt": "4"}]
+        self.assertEqual([m[0] for m in queue.markers(c, "acceptance-frozen", "TEAjudo/api")], ["abc1234", "9999999"])
+
+
+class MutantResults(unittest.TestCase):
+    def test_mutants(self):
+        results = queue.mutant_results("<!-- queue:mutants TEAjudo/api abc1234 -->\nM1: killed\nM2: Survived\n")
+        self.assertEqual(results, {"M1": "killed", "M2": "survived"})
+        self.assertIn("M2", queue.mutants_reason(["M1", "M2"], results))
+        self.assertIn("M3", queue.mutants_reason(["M3"], results))
+        self.assertIsNone(queue.mutants_reason(["M1"], results))
+
+    def test_survived_in_any_repo_wins(self):
+        results = {}
+        queue.merge_results(results, {"M1": "survived", "M2": "killed"})
+        queue.merge_results(results, {"M1": "killed"})
+        self.assertEqual(results, {"M1": "survived", "M2": "killed"})
+
+
+class AcceptancePrompt(unittest.TestCase):
+    def test_acceptance_prompt_names_instructions_dirs_and_trailer(self):
+        p = queue.acceptance_prompt("TEAjudo/teajudo", 797, [("/w/api", "TEAjudo/api", "dev")], {"TEAjudo/api": "src/test/acc"})
+        for fragment in [".omp/acceptance.md", "src/test/acc", "Acceptance-frozen: TEAjudo/teajudo#797", "/w/api", "queue/797"]:
+            self.assertIn(fragment, p)
+        self.assertNotRegex(p, r"\{[a-z_]+\}")
+
+    def test_mutants_prompt_names_instructions_and_heads(self):
+        p = queue.mutants_prompt("TEAjudo/teajudo", 797, [("/w/api", "TEAjudo/api", "abc1234")])
+        for fragment in [".omp/mutants.md", "TEAjudo/api", "abc1234", "/w/api"]:
+            self.assertIn(fragment, p)
+        self.assertNotRegex(p, r"\{[a-z_]+\}")
+        fix = queue.FIX_MUTANT_PROMPT.format(queue="TEAjudo/teajudo", n=797, ids="M1, M2")
+        self.assertIn("M1, M2", fix)
+        self.assertNotRegex(fix, r"\{[a-z_]+\}")
+
+
 
 if __name__ == "__main__":
     unittest.main()
