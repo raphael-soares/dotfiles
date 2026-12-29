@@ -24,8 +24,9 @@ export default function (pi: ExtensionAPI) {
 		}),
 		async execute(_id, params, signal, _onUpdate, ctx) {
 			if (signal?.aborted) throw new Error("aborted");
-			const args = [...(params.background ? ["--bg"] : []), "--name", params.command, "--", "bash", "-c", params.command];
-			const child = spawn("visivel", args, { cwd: params.cwd ?? ctx.cwd, stdio: ["ignore", "pipe", "pipe"] });
+			const name = `visible-${Date.now().toString(36)}`;
+			const args = ["run", "--name", name, "--timeout", "3600", ...(params.background ? ["--bg", "--outlive-parent"] : []), "--", "bash", "-c", params.command];
+			const child = spawn("hc", args, { cwd: params.cwd ?? ctx.cwd, stdio: ["ignore", "pipe", "pipe"] });
 			let output = "";
 			child.stdout.on("data", (d) => (output += d));
 			child.stderr.on("data", (d) => (output += d));
@@ -37,7 +38,7 @@ export default function (pi: ExtensionAPI) {
 			const exitCode = await done.promise;
 			signal?.removeEventListener("abort", abort);
 			const text = output.trimEnd();
-			const address = params.background && exitCode === 0 ? text : undefined;
+			const address = params.background && exitCode === 0 ? (JSON.parse(text).address as string) : undefined;
 			const body = address ? `Started in a tab: ${address}` : text || "(no output)";
 			return {
 				content: [{ type: "text", text: exitCode === 0 ? body : `${body}\nexit ${exitCode}` }],

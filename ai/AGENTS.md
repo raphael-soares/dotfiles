@@ -18,8 +18,8 @@ Superpowers plugin, and the owner's preferences that win over its skills live in
   summary hides something, `rtk proxy <command>` gives the raw output.
 - Inside herdr (`HC_TERMINAL_ID` set), anything that needs the owner (`sudo`,
   interactive login, password, `rbw unlock`) and dev servers run through the
-  `visible` tool, which opens a tab in his session. Without the tool, use the
-  command `visivel -- <command>`, or `visivel --bg` for a server. Build, tests and
+  `visible` tool, which opens a tab in his session. Without the tool, use
+  `hc run -- <command>`, or `hc run --bg -- <command>` for a server. Build, tests and
   installs stay in the normal shell.
 
 ## Commits and PRs

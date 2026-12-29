@@ -34,7 +34,7 @@ model, outside the owner's PC.
 ## Unlock
 
 - `rbw` stays unlocked for 8 h. When locked, run it yourself through the
-  `visible` tool (or the `visivel --` command):
+  `visible` tool (or `hc run --`):
   `sh -c 'rbw stop-agent; rbw unlock'`. This opens a tab in the owner's session
   and the pinentry popup, where they type the master password. `stop-agent`
   avoids the old agent that has no graphical environment (pinentry fails with
