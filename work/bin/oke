@@ -6,14 +6,14 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-uso: oke <namespace> pods
-     oke <namespace> pod <pod>        detalhe e eventos; aceita o começo do nome (backend)
+usage: oke <namespace> pods
+     oke <namespace> pod <pod>        detail and events; accepts the start of the name (backend)
      oke <namespace> events
-     oke <namespace> logs <pod> [--container C] [--previous] [--tail N] [--erro] [--desde 30m|2h|1d] [--arquivo]
-         --previous  log do container anterior ao último restart
-         --erro      só ERROR, Exception, Caused by e FATAL, com a pilha que vem depois
-         --arquivo   grava em /tmp/agents/oke e imprime só o caminho
-     namespace termina em -dev, -hml ou -prd (ex.: juntamedica-hml)
+     oke <namespace> logs <pod> [--container C] [--previous] [--tail N] [--errors] [--since 30m|2h|1d] [--file]
+         --previous  log of the container before the last restart
+         --errors    only ERROR, Exception, Caused by and FATAL, with the stack that follows
+         --file      writes to /tmp/agents/oke and prints only the path
+     namespace ends in -dev, -hml or -prd (e.g. juntamedica-hml)
 EOF
   exit 2
 }
@@ -24,7 +24,7 @@ die() { printf 'oke: %s\n' "$*" >&2; exit 1; }
 ARGS=("$@")
 NS=$1 CMD=$2
 shift 2
-CONTAINER='' PREVIOUS=false TAIL='' ERRO=0 DESDE=0 ARQUIVO=0
+CONTAINER='' PREVIOUS=false TAIL='' ERRORS=0 SINCE=0 TOFILE=0
 case $CMD in
   pods|events) (($# == 0)) || usage ;;
   pod) (($# == 1)) || usage ;;
@@ -36,58 +36,58 @@ case $CMD in
         --container) (($# >= 2)) || usage; CONTAINER=$2; shift 2 ;;
         --previous) PREVIOUS=true; shift ;;
         --tail) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage; TAIL=$2; shift 2 ;;
-        --erro) ERRO=1; shift ;;
-        --desde)
+        --errors) ERRORS=1; shift ;;
+        --since)
           [[ ${2:-} =~ ^([1-9][0-9]*)([mhd])$ ]] || usage
-          case ${BASH_REMATCH[2]} in m) DESDE=60 ;; h) DESDE=3600 ;; d) DESDE=86400 ;; esac
-          DESDE=$((DESDE * BASH_REMATCH[1])); shift 2 ;;
-        --arquivo) ARQUIVO=1; shift ;;
+          case ${BASH_REMATCH[2]} in m) SINCE=60 ;; h) SINCE=3600 ;; d) SINCE=86400 ;; esac
+          SINCE=$((SINCE * BASH_REMATCH[1])); shift 2 ;;
+        --file) TOFILE=1; shift ;;
         *) usage ;;
       esac
     done ;;
   *) usage ;;
 esac
 
-[[ $NS =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die "namespace inválido: $NS"
+[[ $NS =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die "invalid namespace: $NS"
 case $NS in
-  *-dev) AMB=dev ;; *-hml) AMB=hml ;; *-prd) AMB=prd ;;
-  *) die "namespace sem ambiente (-dev, -hml, -prd): $NS" ;;
+  *-dev) ENVN=dev ;; *-hml) ENVN=hml ;; *-prd) ENVN=prd ;;
+  *) die "namespace without environment (-dev, -hml, -prd): $NS" ;;
 esac
 
-if [[ ${OKE_TOKEN_AMB:-} != "$AMB" ]]; then
-  export OKE_TOKEN_AMB=$AMB
-  exec vault run "OKE ${AMB^^}" OKE_TOKEN -- "$0" "${ARGS[@]}"
+if [[ ${OKE_TOKEN_ENVN:-} != "$ENVN" ]]; then
+  export OKE_TOKEN_ENVN=$ENVN
+  exec vault run "OKE ${ENVN^^}" OKE_TOKEN -- "$0" "${ARGS[@]}"
 fi
-[[ -n ${OKE_TOKEN:-} ]] || die "item OKE ${AMB^^} sem token no cofre"
+[[ -n ${OKE_TOKEN:-} ]] || die "item OKE ${ENVN^^} has no token in the vault"
 
-HOST=oke-$AMB.unimedsc.coop.br
+HOST=oke-$ENVN.unimedsc.coop.br
 
-curl_falhou() {
+curl_failed() {
   case $1 in
-    6|7|28|35) die "painel $HOST inacessível; fora da rede da Unimed, rode \`vpn up\`" ;;
-    *) die "curl falhou (código $1) em $HOST" ;;
+    6|7|28|35) die "dashboard $HOST unreachable; outside the Unimed network, run \`vpn up\`" ;;
+    *) die "curl failed (code $1) on $HOST" ;;
   esac
 }
 
 # The prd dashboard answers 301 to a blue/green host; curl -L would drop the token on the host change.
-BASE=$(curl -s -o /dev/null -m 10 -w '%{redirect_url}' "https://$HOST/") || curl_falhou $?
+BASE=$(curl -s -o /dev/null -m 10 -w '%{redirect_url}' "https://$HOST/") || curl_failed $?
 if [[ -z $BASE ]]; then BASE=https://$HOST
 elif [[ $BASE =~ ^(https://[a-z0-9.-]+\.unimedsc\.coop\.br)(/|$) ]]; then BASE=${BASH_REMATCH[1]}
-else die "redirecionamento inesperado de $HOST para $BASE; o token não foi enviado"; fi
+else die "unexpected redirect from $HOST to $BASE; the token was not sent"; fi
 
 api() {
   local resp rc=0
   resp=$(printf 'header = "Authorization: Bearer %s"\n' "$OKE_TOKEN" | curl -sS -m 30 -K - "$BASE/api/v1/$1") || rc=$?
-  ((rc == 0)) || curl_falhou "$rc"
+  ((rc == 0)) || curl_failed "$rc"
   case $(jq -r '.errors[0].ErrStatus.reason // empty' <<<"$resp") in
     '') printf '%s' "$resp" ;;
-    Unauthorized) die "token recusado, troque o item OKE ${AMB^^} no cofre" ;;
-    Forbidden) die "o token de $AMB não alcança $NS (namespace errado ou fora do token)" ;;
+    Unauthorized) die "token rejected, replace the item OKE ${ENVN^^} in the vault" ;;
+    Forbidden) die "the $ENVN token does not reach $NS (wrong namespace or outside the token)" ;;
     *) die "$(jq -r '.errors[0].ErrStatus.message' <<<"$resp")" ;;
   esac
 }
 
-idade() {
+age() {
   local s=$(($(date -u +%s) - $(date -u -d "$1" +%s)))
   if ((s >= 86400)); then echo "$((s / 86400))d"
   elif ((s >= 3600)); then echo "$((s / 3600))h"
@@ -95,96 +95,96 @@ idade() {
 }
 
 pods() {
-  local json nome status restarts criado n=0
+  local json name status restarts created n=0
   json=$(api "pod/$NS")
-  while IFS=$'\t' read -r nome status restarts criado; do
-    printf '%s  %s  restarts=%s  %s\n' "$nome" "$status" "$restarts" "$(idade "$criado")"
+  while IFS=$'\t' read -r name status restarts created; do
+    printf '%s  %s  restarts=%s  %s\n' "$name" "$status" "$restarts" "$(age "$created")"
     n=$((n + 1))
   done < <(jq -r '.pods[] | [.objectMeta.name, .status, .restartCount, .objectMeta.creationTimestamp] | @tsv' <<<"$json")
-  ((n > 0)) || echo "nenhum pod em $NS"
+  ((n > 0)) || echo "no pods in $NS"
 }
 
-resolver_pod() {
-  local json nomes achados
+resolve_pod() {
+  local json names found
   json=$(api "pod/$NS")
-  nomes=$(jq -r '.pods[].objectMeta.name' <<<"$json")
-  if grep -qxF -- "$1" <<<"$nomes"; then echo "$1"; return; fi
-  achados=$(while read -r n; do
+  names=$(jq -r '.pods[].objectMeta.name' <<<"$json")
+  if grep -qxF -- "$1" <<<"$names"; then echo "$1"; return; fi
+  found=$(while read -r n; do
     [[ -n $n && ($n == "$1"* || ${n#*-} == "$1"*) ]] && echo "$n"
-  done <<<"$nomes")
-  case $(grep -c . <<<"$achados") in
-    0) die "nenhum pod começa com $1 em $NS" ;;
-    1) echo "$achados" ;;
-    *) die "$1 casa mais de um pod em $NS:"$'\n'"$achados" ;;
+  done <<<"$names")
+  case $(grep -c . <<<"$found") in
+    0) die "no pod starts with $1 in $NS" ;;
+    1) echo "$found" ;;
+    *) die "$1 matches more than one pod in $NS:"$'\n'"$found" ;;
   esac
 }
 
-eventos() {
-  local idade_ tipo motivo objeto msg
-  while IFS=$'\x1f' read -r idade_ tipo motivo objeto msg; do
-    printf '%s%s  %s  %s  %s%s\n' "$2" "$(idade "$idade_")" "$tipo" "$motivo" "${objeto:+$objeto  }" "$msg"
+events_list() {
+  local age_ type reason object msg
+  while IFS=$'\x1f' read -r age_ type reason object msg; do
+    printf '%s%s  %s  %s  %s%s\n' "$2" "$(age "$age_")" "$type" "$reason" "${object:+$object  }" "$msg"
   done < <(jq -r --arg obj "$3" '.events | sort_by(.lastSeen) | reverse | .[]
-    | [.lastSeen, .type, .reason, (if $obj == "sim" then .objectName else "" end), (.message | gsub("\n"; " "))] | join("\u001f")' <<<"$1")
+    | [.lastSeen, .type, .reason, (if $obj == "yes" then .objectName else "" end), (.message | gsub("\n"; " "))] | join("\u001f")' <<<"$1")
 }
 
 pod() {
-  local nome json ev
-  nome=$(resolver_pod "$1")
-  json=$(api "pod/$NS/$nome")
-  ev=$(api "pod/$NS/$nome/event")
+  local name json ev
+  name=$(resolve_pod "$1")
+  json=$(api "pod/$NS/$name")
+  ev=$(api "pod/$NS/$name/event")
   jq -r '.objectMeta.name,
-    "fase \(.podPhase)  nó \(.nodeName)  restarts=\(.restartCount)",
+    "phase \(.podPhase)  node \(.nodeName)  restarts=\(.restartCount)",
     "containers: \([.containers[].name] | join(", "))"' <<<"$json"
-  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "eventos: nenhum"
-  else echo "eventos:"; eventos "$ev" "  " nao; fi
+  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "events: none"
+  else echo "events:"; events_list "$ev" "  " no; fi
 }
 
 events() {
   local ev
   ev=$(api "event/$NS")
-  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "nenhum evento em $NS"
-  else eventos "$ev" "" sim; fi
+  if [[ $(jq '.events | length' <<<"$ev") == 0 ]]; then echo "no events in $NS"
+  else events_list "$ev" "" yes; fi
 }
 
 logs() {
-  local nome json containers c offset log linhas n dir arq
-  nome=$(resolver_pod "$POD")
-  json=$(api "pod/$NS/$nome")
+  local name json containers c offset log lines n dir file
+  name=$(resolve_pod "$POD")
+  json=$(api "pod/$NS/$name")
   containers=$(jq -r '.containers[].name' <<<"$json")
   if [[ -n $CONTAINER ]]; then
-    grep -qxF -- "$CONTAINER" <<<"$containers" || die "$nome não tem o container $CONTAINER; containers: $(paste -sd' ' <<<"$containers")"
+    grep -qxF -- "$CONTAINER" <<<"$containers" || die "$name has no container $CONTAINER; containers: $(paste -sd' ' <<<"$containers")"
     c=$CONTAINER
   elif [[ $(grep -c . <<<"$containers") == 1 ]]; then c=$containers
-  else die "$nome tem mais de um container, escolha com --container: $(paste -sd' ' <<<"$containers")"; fi
+  else die "$name has more than one container, choose with --container: $(paste -sd' ' <<<"$containers")"; fi
 
   offset=-${TAIL:-200}
-  ((ERRO || DESDE || ARQUIVO)) && offset=-100000
-  log=$(api "log/$NS/$nome/$c?logFilePosition=end&referenceTimestamp=newest&referenceLineNum=0&offsetFrom=$offset&offsetTo=0&previous=$PREVIOUS")
-  linhas=$(jq -r --argjson desde "$DESDE" '(now - $desde) as $corte | .logs[]
+  ((ERRORS || SINCE || TOFILE)) && offset=-100000
+  log=$(api "log/$NS/$name/$c?logFilePosition=end&referenceTimestamp=newest&referenceLineNum=0&offsetFrom=$offset&offsetTo=0&previous=$PREVIOUS")
+  lines=$(jq -r --argjson since "$SINCE" '(now - $since) as $cutoff | .logs[]
     | (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) as $t
-    | select($desde == 0 or $t >= $corte)
+    | select($since == 0 or $t >= $cutoff)
     | "\($t | localtime | strftime("%H:%M:%S")) \(.content | gsub("\n"; " "))"' <<<"$log")
-  if ((ERRO)); then
-    linhas=$(awk '{ c = substr($0, 10) }
-      c ~ /ERROR|Exception|Caused by| FATAL/ { pilha = 1; print; next }
-      pilha && c ~ /^([ \t]|at )/ { print; next }
-      { pilha = 0 }' <<<"$linhas")
+  if ((ERRORS)); then
+    lines=$(awk '{ c = substr($0, 10) }
+      c ~ /ERROR|Exception|Caused by| FATAL/ { stack = 1; print; next }
+      stack && c ~ /^([ \t]|at )/ { print; next }
+      { stack = 0 }' <<<"$lines")
   fi
-  [[ -n $TAIL ]] && ((ERRO || DESDE)) && linhas=$(tail -n "$TAIL" <<<"$linhas")
-  [[ -n $linhas ]] || { echo "nenhuma linha de log em $nome/$c com esse recorte"; return; }
-  n=$(wc -l <<<"$linhas")
+  [[ -n $TAIL ]] && ((ERRORS || SINCE)) && lines=$(tail -n "$TAIL" <<<"$lines")
+  [[ -n $lines ]] || { echo "no log lines in $name/$c for this selection"; return; }
+  n=$(wc -l <<<"$lines")
 
-  if ((ARQUIVO)); then
-    dir=${OKE_ARQUIVOS:-/tmp/agents/oke}
+  if ((TOFILE)); then
+    dir=${OKE_OUTPUT_DIR:-/tmp/agents/oke}
     mkdir -p "$dir"
-    arq=$dir/$NS-$nome-$(date +%Y%m%d-%H%M%S).log
-    (umask 077 && printf '%s\n' "$linhas" >"$arq")
-    echo "$arq ($n linhas)"
+    file=$dir/$NS-$name-$(date +%Y%m%d-%H%M%S).log
+    (umask 077 && printf '%s\n' "$lines" >"$file")
+    echo "$file ($n lines)"
   elif ((n > 500)); then
-    echo "$((n - 500)) linhas omitidas; use --desde ou --arquivo"
-    tail -n 500 <<<"$linhas"
+    echo "$((n - 500)) lines omitted; use --since or --file"
+    tail -n 500 <<<"$lines"
   else
-    printf '%s\n' "$linhas"
+    printf '%s\n' "$lines"
   fi
 }
 

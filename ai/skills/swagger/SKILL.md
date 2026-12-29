@@ -1,129 +1,135 @@
 ---
 name: swagger
-description: Use ao escrever, revisar ou gerar documentação OpenAPI/Swagger de uma API (springdoc, @Operation, @Schema, @ApiResponse, swagger-ui, /v3/api-docs, Scalar, Redoc, JSON ou YAML de contrato), ao separar definições por consumidor, e quando o Swagger saiu com cara de texto de IA, campo sem descrição, exemplo "string", esquema interno vazando ou a mesma frase repetida em toda rota.
+description: Use when writing, reviewing or generating OpenAPI/Swagger documentation for an API (springdoc, @Operation, @Schema, @ApiResponse, swagger-ui, /v3/api-docs, Scalar, Redoc, JSON or YAML contract), when splitting definitions per consumer, and when the Swagger came out sounding like AI text, with fields missing a description, "string" examples, internal schemas leaking or the same sentence repeated on every route.
 ---
 
 # Swagger
 
-O leitor tem o documento e um terminal, mais nada. Cada texto do documento responde a uma pergunta
-que o esquema não responde. O que o esquema já diz (tipo, obrigatório, enum, tamanho) não vira
-prosa, e fato que você não achou no código, no contrato ou no contexto dado não entra.
+The reader has the document and a terminal, nothing else. Every text in the document answers a
+question the schema does not answer. What the schema already says (type, required, enum, length) does
+not become prose, and a fact you did not find in the code, the contract or the given context does not
+go in.
 
-Fontes: [Google AIP-192](https://google.aip.dev/192) (o que perguntar a cada campo),
-[OpenAPI Initiative](https://learn.openapis.org/specification/docs.html) e
-[Scalar](https://scalar.com/learn/openapi/openapi-documentation) (onde cada texto aparece),
-[Elastic](https://www.elastic.co/docs/contribute-docs/api-docs/guidelines) (summary, enum, exemplo).
-Stack Spring: leia também [springdoc.md](springdoc.md).
+The APIs this skill targets are Unimed APIs in Portuguese: write the document texts (descriptions,
+summaries, examples) in Portuguese. The Portuguese snippets below are the output language, not
+instructions.
 
-## Um documento por consumidor
+Sources: [Google AIP-192](https://google.aip.dev/192) (what to ask of each field),
+[OpenAPI Initiative](https://learn.openapis.org/specification/docs.html) and
+[Scalar](https://scalar.com/learn/openapi/openapi-documentation) (where each text appears),
+[Elastic](https://www.elastic.co/docs/contribute-docs/api-docs/guidelines) (summary, enum, example).
+Spring stack: also read [springdoc.md](springdoc.md).
 
-Quem integra recebe só a definição dele. Rota, esquema e texto da tela interna não aparecem na
-definição do parceiro, nem como esquema solto em `components`. Nome técnico e estável: o id do grupo
-(`api-v1`, `autsc`) vai para a URL do JSON e para o gerador de cliente de quem integrou; o título
-pode mudar, o id não.
+## One document per consumer
 
-## Onde cada coisa vai
+Whoever integrates receives only their own definition. An internal route, schema or screen text does not
+appear in the partner definition, not even as a loose schema in `components`. Technical and stable name:
+the group id (`api-v1`, `autsc`) goes into the JSON URL and into the client generator of whoever
+integrated; the title can change, the id cannot.
 
-| Campo | O que é |
+## Where each thing goes
+
+| Field | What it is |
 |---|---|
-| `info.title` | Nome do produto e da API: `Auditoria Centralizada: API v1` |
-| `info.description` | Até 40 linhas, nesta ordem: uma frase do que a API faz; como obter a credencial; uma chamada pronta para colar (curl) com a resposta; servidores; convenções (paginação, limite, idempotência, formato de erro), uma linha cada; ordem das chamadas, se existir, em lista numerada de uma linha por passo. Tutorial longo vai para guia à parte, ligado por `externalDocs` |
-| `servers` | URL real de cada ambiente, com `description` (`Homologação`) |
-| `components.securitySchemes` | O esquema real (`oauth2` `clientCredentials` com `tokenUrl`, `http basic`), com `description` de como obter a credencial e quanto o token vale. Aplicado em `security` global; a rota de token declara o dela |
-| `tags[].description` | Uma frase: o que o recurso é |
-| `summary` | Verbo no infinitivo, até 45 caracteres, sem ponto, sem parêntese, sem repetir o caminho: `Encerrar guia` |
-| `operationId` | camelCase, único, verbo primeiro: `encerrarGuia` |
-| `description` da operação | Só o que muda o uso desta rota: efeito colateral, idempotência, ordem em relação a outra rota, regra de negócio que muda a resposta. Primeira frase em terceira pessoa, começando pelo verbo: `Registra o desfecho...`. Nada a dizer além do summary: omita |
-| propriedade e parâmetro | Uma ou duas frases que respondem, das perguntas abaixo, as que se aplicam |
-| enum | O efeito de cada valor, quando o nome não basta: `` `CANCELADA`: tira a guia da fila sem parecer `` |
-| resposta | Quando acontece **nesta** rota: `Item que não casa com nenhum item da guia`, nunca `Unprocessable Entity` |
-| erro comum a todas as rotas (401, 429, 500) | Uma vez, em `components.responses`, e cada rota aponta com `$ref` |
-| exemplo | Todo corpo de pedido e de resposta 2xx. Valor fictício no formato válido, que passa no esquema, e os mesmos ids de uma rota para a outra (o `guiaId` criado no envio é o que aparece no encerramento). Nunca dado real: cartão, CPF, código de operadora de verdade |
-| webhook (3.1) | Em `webhooks`: corpo, cabeçalhos, assinatura, prazo de resposta e reentrega |
+| `info.title` | Product and API name: `Auditoria Centralizada: API v1` |
+| `info.description` | Up to 40 lines, in this order: one sentence on what the API does; how to get the credential; a ready-to-paste call (curl) with the response; servers; conventions (pagination, limit, idempotency, error format), one line each; order of calls, if any, as a numbered list with one line per step. A long tutorial goes in a separate guide, linked by `externalDocs` |
+| `servers` | The real URL of each environment, with `description` (`Homologação`) |
+| `components.securitySchemes` | The real scheme (`oauth2` `clientCredentials` with `tokenUrl`, `http basic`), with a `description` of how to get the credential and how long the token lasts. Applied in global `security`; the token route declares its own |
+| `tags[].description` | One sentence: what the resource is |
+| `summary` | Infinitive verb (Portuguese), up to 45 characters, no period, no parenthesis, not repeating the path: `Encerrar guia` |
+| `operationId` | camelCase, unique, verb first: `encerrarGuia` |
+| operation `description` | Only what changes the use of this route: side effect, idempotency, order relative to another route, business rule that changes the response. First sentence in third person, starting with the verb: `Registra o desfecho...`. Nothing to add beyond the summary: omit it |
+| property and parameter | One or two sentences that answer, from the questions below, the ones that apply |
+| enum | The effect of each value, when the name is not enough: `` `CANCELADA`: tira a guia da fila sem parecer `` |
+| response | When it happens on **this** route: `Item que não casa com nenhum item da guia`, never `Unprocessable Entity` |
+| error common to all routes (401, 429, 500) | Once, in `components.responses`, and each route points to it with `$ref` |
+| example | Every request body and every 2xx response body. A fictional value in the valid format, that passes the schema, with the same ids from one route to the next (the `guiaId` created on submit is the one that appears on close). Never real data: card, CPF, real operator code |
+| webhook (3.1) | In `webhooks`: body, headers, signature, response deadline and redelivery |
 
-## As perguntas de cada campo (AIP-192)
+## The questions for each field (AIP-192)
 
-Responda só as que se aplicam, e só com o que achou:
+Answer only the ones that apply, and only with what you found:
 
-- O que é, e de onde vem o valor (`o guiaId devolvido em POST /guias`)?
-- Unidade (centavos, segundos, bytes) e formato (ISO 8601, E.164)?
-- Faixa e limite, inclusivo ou não? O que acontece acima do limite: recusa ou corta?
-- Quando vem preenchido? O que vale quando falta (`sem ate, vale o momento da chamada`)?
-- Repetir a chamada muda algo?
+- What is it, and where does the value come from (`o guiaId devolvido em POST /guias`)?
+- Unit (cents, seconds, bytes) and format (ISO 8601, E.164)?
+- Range and limit, inclusive or not? What happens above the limit: refusal or truncation?
+- When is it filled in? What applies when it is missing (`sem ate, vale o momento da chamada`)?
+- Does repeating the call change anything?
 
-Restrição vai no esquema (`required`, `maxLength`, `minimum`, `pattern`, `enum`, `format`), não na
-prosa. O renderizador mostra, o validador cobra e o gerador de cliente tipa. Por isso a descrição
-não diz "Obrigatório", "Opcional", "Número decimal" nem lista os valores do enum.
+A constraint goes in the schema (`required`, `maxLength`, `minimum`, `pattern`, `enum`, `format`), not
+in the prose. The renderer shows it, the validator enforces it and the client generator types it. That is
+why the description does not say "Obrigatório", "Opcional", "Número decimal" and does not list the enum
+values.
 
-## Um fato, um lugar
+## One fact, one place
 
-| Fato | Lugar único |
+| Fact | Only place |
 |---|---|
-| como obter o token, validade | `securitySchemes.description` e o passo de acesso do `info.description` |
-| limite de chamadas | convenções do `info.description` e a resposta 429 compartilhada |
-| formato de erro | convenções do `info.description` e o esquema de erro |
-| regra de uma rota | `description` daquela rota |
-| significado de um campo | a propriedade |
+| how to get the token, validity | `securitySchemes.description` and the access step of `info.description` |
+| call limit | conventions of `info.description` and the shared 429 response |
+| error format | conventions of `info.description` and the error schema |
+| rule of one route | `description` of that route |
+| meaning of a field | the property |
 
-A `description` de uma operação não repete token, limite nem formato de erro. A resposta 200 não
-repete a regra que a `description` da rota já disse.
+An operation `description` does not repeat token, limit or error format. The 200 response does not
+repeat the rule the route `description` already stated.
 
-## De onde vem cada fato
+## Where each fact comes from
 
-Fonte é o código (validação, serviço, tratador de erro, teste), o contexto que você recebeu e o
-padrão público que o contrato adota, citado pelo nome (TISS, RFC 9457, ISO 8601). O resto não entra
-no documento: vai para a lista de perguntas abertas no relatório ou no corpo da PR. Descrição
-inventada é pior que ausente, porque o parceiro confia nela.
+The source is the code (validation, service, error handler, test), the context you were given and the
+public standard the contract adopts, cited by name (TISS, RFC 9457, ISO 8601). The rest does not go in
+the document: it goes to the open-questions list in the report or in the PR body. An invented description
+is worse than a missing one, because the partner trusts it.
 
-- **Status de erro:** comece pelo tratador global (`@ControllerAdvice`, filtro, middleware), que diz
-  o que a validação e o "não encontrado" devolvem. Declare cada status que achou, com o quando.
-  Status que você não achou não entra, e `default` não ocupa o lugar de status conhecido.
-- **Campo óbvio** ganha a frase curta que diz de quem é o dado: `Data de nascimento do
+- **Error status:** start from the global handler (`@ControllerAdvice`, filter, middleware), which says
+  what validation and "not found" return. Declare each status you found, with the when. A status you did
+  not find does not go in, and `default` does not take the place of a known status.
+- **Obvious field** gets the short sentence that says whose data it is: `Data de nascimento do
   beneficiário.`
-- **Campo cujo sentido você não sabe** (`viaDoCartao`, `registroAnvisa` sem o código dizer o que
-  guarda) fica sem `description` e vai para a lista. O auditor acusa, e você justifica o achado no
-  relatório. Frase deduzida do nome não conta como descrição.
+- **A field whose meaning you do not know** (`viaDoCartao`, `registroAnvisa` where the code does not say
+  what it stores) stays without a `description` and goes to the list. The auditor flags it, and you
+  justify the finding in the report. A sentence deduced from the name does not count as a description.
 
-## Forma do texto
+## Text form
 
-- Frase curta, voz ativa, termo do glossário do projeto, um nome por conceito (`cliente` ou
-  `operadora`, não os dois).
-- Nome de campo, valor e rota em `código`.
-- Cabeçalho e tabela só em `info.description` e em `tags`. Nada de HTML.
-- Lista em prosa simples. Rótulo em negrito abrindo cada item ou parágrafo (`**Reenvio:** ...`) não.
-- Cada frase traz um fato que dá para conferir: campo, número, status, valor, rota. Frase sem nenhum
-  sai.
+- Short sentence, active voice, term from the project glossary, one name per concept (`cliente` or
+  `operadora`, not both).
+- Field names, values and routes in `code`.
+- Headings and tables only in `info.description` and in `tags`. No HTML.
+- Lists in plain prose. A bold label opening each item or paragraph (`**Reenvio:** ...`) is not allowed.
+- Each sentence carries a fact that can be checked: field, number, status, value, route. A sentence with
+  none goes out.
 
-## Ruim e bom
+## Bad and good
 
-Tirados de documentos reais gerados sem esta skill:
+Taken from real documents generated without this skill:
 
-| Ruim | Bom |
+| Bad | Good |
 |---|---|
-| `desfecho`: `Desfecho da guia na operadora. Obrigatório.` | `desfecho`: `Como o cliente resolveu a guia do lado dele.` (enum e `required` no esquema) |
+| `desfecho`: `Desfecho da guia na operadora. Obrigatório.` | `desfecho`: `Como o cliente resolveu a guia do lado dele.` (enum and `required` in the schema) |
 | `quantidadeAutorizada`: `Quantidade que a operadora autorizou. Opcional. Número decimal.` | `quantidadeAutorizada`: `Quantidade que o cliente autorizou para o item.` |
-| summary `Cancela a guia (o cliente desistiu da auditoria)` | summary `Cancelar guia`; a razão vai na `description` |
-| 401 `Sem token, token expirado...` copiado em 11 rotas | `components.responses.SemToken` e `$ref` nas 11 |
-| 200 `OK` | `Desfecho recebido.` (o que `repetido` quer dizer fica na propriedade) |
-| `info.description` de 124 linhas com o fluxo inteiro em prosa | 30 linhas na ordem da tabela, fluxo em passos de uma linha, resto em guia à parte |
-| descrição de `registroAnvisa` deduzida do nome, status 409 que o contexto não citava | campo descrito só com o que o código diz; 409 na lista de perguntas abertas |
-| `**Autenticação.** ... **Limite de uso.** ... **Erros.** ...` | `## Acesso` com o curl; convenções em lista de uma linha cada |
+| summary `Cancela a guia (o cliente desistiu da auditoria)` | summary `Cancelar guia`; the reason goes in the `description` |
+| 401 `Sem token, token expirado...` copied on 11 routes | `components.responses.SemToken` and `$ref` on the 11 |
+| 200 `OK` | `Desfecho recebido.` (what `repetido` means stays in the property) |
+| 124-line `info.description` with the whole flow in prose | 30 lines in the order of the table, flow in one-line steps, the rest in a separate guide |
+| `registroAnvisa` description deduced from the name, a 409 status the context never cited | field described only with what the code says; 409 in the open-questions list |
+| `**Autenticação.** ... **Limite de uso.** ... **Erros.** ...` | `## Acesso` with the curl; conventions in a one-line-each list |
 
-## Conferência, sempre, antes de dizer que terminou
+## Check, always, before saying you are done
 
-1. Gere o JSON que o consumidor recebe (o endpoint real, não o arquivo que você imagina).
-2. Rode `python3 <dir-da-skill>/scripts/auditar.py <doc.json>`. Conserte até sair com 0, ou
-   justifique no relatório cada achado que fica (um por um, com o motivo).
-3. Rode o lint do projeto, se houver (Spectral, Redocly, vacuum).
-4. Leia o documento como o parceiro: só com ele, dá para pegar o token e fazer a primeira chamada?
-   Abra no Swagger UI ou no Scalar e confira o que aparece na tela, não só o JSON.
-5. No relatório: o que mudou, os números do auditor antes e depois, e as perguntas abertas.
+1. Generate the JSON the consumer receives (the real endpoint, not the file you imagine).
+2. Run `python3 <skill-dir>/scripts/audit.py <doc.json>`. Fix until it exits 0, or justify in the
+   report each finding that stays (one by one, with the reason).
+3. Run the project lint, if any (Spectral, Redocly, vacuum).
+4. Read the document as the partner would: with only it, can they get the token and make the first call?
+   Open it in Swagger UI or Scalar and check what shows on screen, not only the JSON.
+5. In the report: what changed, the auditor numbers before and after, and the open questions.
 
-## Erros que se repetem
+## Recurring mistakes
 
-- Despejar o guia inteiro no `info.description`.
-- Descrever campo repetindo o tipo, o `required` ou o enum.
-- Copiar a mesma resposta de erro em cada rota em vez de `components.responses`.
-- Deixar a definição do parceiro herdar esquema da API interna.
-- Inventar status, limite ou significado de campo para "completar" o documento.
-- Exemplo com `"string"` e `0`, ou com dado real.
+- Dumping the whole guide into `info.description`.
+- Describing a field by repeating the type, the `required` or the enum.
+- Copying the same error response on every route instead of `components.responses`.
+- Letting the partner definition inherit schemas from the internal API.
+- Inventing a status, limit or field meaning to "complete" the document.
+- An example with `"string"` and `0`, or with real data.

@@ -13,7 +13,7 @@ interface UsageCtx {
   hasUI: boolean;
   model?: { provider: string };
   modelRegistry: {
-    // API interna do omp (não está em extensions.md): pode mudar ao atualizar.
+    // Internal omp API (not in extensions.md): may change on update.
     authStorage?: {
       usage?: {
         reports?(opts: {
@@ -57,7 +57,7 @@ export default function (pi: Pi) {
     }
     const reports = ctx.modelRegistry.authStorage?.usage?.reports;
     if (typeof reports !== "function") {
-      throw new Error("usage-extra: modelRegistry.authStorage.usage.reports não existe mais nesta versão do omp");
+      throw new Error("usage-extra: modelRegistry.authStorage.usage.reports no longer exists in this omp version");
     }
     const list = await reports.call(ctx.modelRegistry.authStorage!.usage, {
       provider,

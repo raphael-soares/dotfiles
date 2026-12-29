@@ -1,107 +1,109 @@
 ---
 name: artcraft
 description: >
-  Use para qualquer trabalho com um app do ArtCraft no PC fedora (VectorCraft,
-  PhotoCraft, WordCraft, GridCraft ou qualquer outro Craft instalado): logo,
-  vetor, ícone, foto, documento, planilha, PDF, vídeo, áudio; quando o dono pede
-  para abrir a janela ou ver o trabalho no app, quer instalar um app novo, ou um
-  servidor do app dá erro.
+  Use for any work with an ArtCraft app on the fedora PC (VectorCraft,
+  PhotoCraft, WordCraft, GridCraft or any other installed Craft): logo, vector,
+  icon, photo, document, spreadsheet, PDF, video, audio; when the owner asks to
+  open the window or see the work in the app, wants to install a new app, or an
+  app server errors.
 ---
 
-# Apps do ArtCraft
+# ArtCraft apps
 
-Cada app instalado vira um servidor MCP no omp com o nome do app (`vectorcraft`,
-`wordcraft`, ...), servido por `craft-mcp <app>` do módulo `creative` do
-dotfiles. Esta skill vale para todos: o que muda de um app para outro vem do
-próprio servidor, não daqui. Como funciona por dentro: `docs/creative.md`.
+Each installed app becomes an MCP server in omp named after the app
+(`vectorcraft`, `wordcraft`, ...), served by `craft-mcp <app>` from the dotfiles
+`creative` module. This skill covers all of them: what differs between apps
+comes from the server itself, not from here. How it works inside:
+`docs/creative.md`.
 
-## Começar em qualquer app
+## Starting in any app
 
-1. Escolha o app pelo trabalho e pelo formato nativo. Se o servidor não aparece
-   no omp, o app não está instalado ou registrado (veja "App novo").
-2. Leia as instruções que o servidor manda no `initialize` e liste os comandos
-   (`command_list`, `list_commands` ou `commands`, conforme o app) antes de
-   chamar algo. Os apps estão em alfa e renomeiam comandos entre versões: nunca
-   use nome de comando de memória.
-3. Trabalhe sem janela, em `~/Drive/Documents/<Área>/<projeto>/` (é o
-   `~/Documents`; passe sempre o caminho real, `~/Drive/Documents`, porque o
-   sandbox do app só enxerga esse), e salve no formato nativo do app.
-   Exportação (SVG, PNG, PDF, DOCX...) só quando o dono pedir, ao lado do
-   nativo.
-4. Antes de dizer pronto, renderize (`render_preview`, `render_page`,
-   `render_frame`, `screenshot`; o que o app tiver), olhe a imagem e corrija.
+1. Pick the app by the job and by the native format. If the server does not show
+   up in omp, the app is not installed or registered (see "New app").
+2. Read the instructions the server sends on `initialize` and list the commands
+   (`command_list`, `list_commands` or `commands`, depending on the app) before
+   calling anything. The apps are in alpha and rename commands between versions:
+   never use a command name from memory.
+3. Work without a window, in `~/Drive/Documents/<Area>/<project>/` (it is
+   `~/Documents`; always pass the real path, `~/Drive/Documents`, because the
+   app sandbox only sees that one), and save in the app's native format.
+   Export (SVG, PNG, PDF, DOCX...) only when the owner asks, next to the native
+   file.
+4. Before saying done, render (`render_preview`, `render_page`, `render_frame`,
+   `screenshot`; whatever the app has), look at the image and fix what is wrong.
 
-## Janela
+## Window
 
-- **Sem janela por padrão.** `open_window` só quando o dono pedir ("abre a
-  janela", "quero ver", "me mostra no app"). Oferecer no fim está ok.
-- **Antes de `open_window`:** salve e passe o caminho. O que não foi salvo no
-  motor sem janela não vai para a janela.
-- **Com a janela aberta** o dono também mexe. Leia o estado atual
-  (`doc_inspect`, `inspect_document` ou o equivalente) antes de cada mudança e
-  trabalhe no documento aberto, nunca numa cópia. Um pedido do dono vira um lote
-  só (`command_batch`, `batch`) com rótulo legível, para um Ctrl+Z desfazer o
-  pedido inteiro. Não chame `open_window` de novo.
-- **Fechar é do dono.** Peça para ele fechar (e salvar, se quiser). Nunca
-  `pkill`, menu Sair ou atalho.
-- **Janela fechada:** a próxima chamada falha uma vez com "window was closed ...
-  Open <caminho> to continue". Abra esse arquivo de novo antes de seguir.
-- App sem porta em `creative/apps` não tem `open_window`: salve e diga o
-  caminho, o dono abre à mão, sem histórico compartilhado.
+- **No window by default.** `open_window` only when the owner asks ("open the
+  window", "I want to see it", "show me in the app"). Offering at the end is ok.
+- **Before `open_window`:** save and pass the path. What was not saved in the
+  windowless engine does not reach the window.
+- **With the window open** the owner also edits. Read the current state
+  (`doc_inspect`, `inspect_document` or the equivalent) before each change and
+  work on the open document, never on a copy. One owner request becomes one
+  batch (`command_batch`, `batch`) with a readable label, so one Ctrl+Z undoes
+  the whole request. Do not call `open_window` again.
+- **Closing is the owner's job.** Ask them to close it (and save, if they want).
+  Never `pkill`, the Quit menu or a shortcut.
+- **Window closed:** the next call fails once with "window was closed ... Open
+  <path> to continue". Open that file again before going on.
+- An app with no port in `creative/apps` has no `open_window`: save and tell the
+  path, the owner opens it by hand, with no shared history.
 
-## Erros
+## Errors
 
-- Repasse a mensagem do servidor ao dono em vez de contornar.
-- "close and reopen <App>": o app foi aberto antes do deploy e não escuta o
-  agente. Peça para fechar e abrir de novo, depois `open_window` outra vez.
-- "automation path rejected", "files confined" ou arquivo não encontrado: o app
-  só lê e grava dentro de `~/Drive/Documents`. Copie o arquivo para lá.
-- Servidor que cai no `initialize` com erro de flag: a versão nova do app mudou
-  o `mcp`. Compare com `flatpak run --command=<app>-cli ai.storyteller.<app> mcp
-  --help` e ajuste a linha dele em `creative/apps`.
+- Pass the server message to the owner instead of working around it.
+- "close and reopen <App>": the app was opened before the deploy and does not
+  listen to the agent. Ask them to close and open it again, then `open_window`
+  once more.
+- "automation path rejected", "files confined" or file not found: the app only
+  reads and writes inside `~/Drive/Documents`. Copy the file there.
+- A server that dies on `initialize` with a flag error: the new app version
+  changed `mcp`. Compare with `flatpak run --command=<app>-cli ai.storyteller.<app> mcp
+  --help` and fix its line in `creative/apps`.
 
-## App novo
+## New app
 
-Nada de skill nova: basta registrar.
+No new skill: just register it.
 
-1. `flatpak install --user artcraft-oci ai.storyteller.<app>` (ou pelo ArtCraft
-   Launcher).
-2. Uma linha em `creative/apps` no dotfiles, com as flags de
-   `<app>-cli mcp --help`: porta livre se o app tiver janela controlável,
-   `token` se a ajuda pedir, `--compact` se a lista de ferramentas for enorme,
-   raízes de automação em `~/Drive/Documents` se ele exigir.
-3. `dotter deploy` no fedora e `/mcp reload` no omp.
+1. `flatpak install --user artcraft-oci ai.storyteller.<app>` (or through the
+   ArtCraft Launcher).
+2. One line in `creative/apps` in the dotfiles, with the flags from
+   `<app>-cli mcp --help`: a free port if the app has a controllable window,
+   `token` if the help asks for it, `--compact` if the tool list is huge,
+   automation roots at `~/Drive/Documents` if it requires them.
+3. `dotter deploy` on the fedora PC and `/mcp reload` in omp.
 
-O que valer a pena lembrar sobre o app novo entra em "Notas por app", em poucas
-linhas.
+Anything worth remembering about the new app goes in "Per-app notes", in a few
+lines.
 
-## Notas por app
+## Per-app notes
 
-Armadilhas que o servidor não conta. App sem nota funciona só com o roteiro
-acima.
+Traps the server does not tell you about. An app with no note works with the
+steps above alone.
 
 **VectorCraft**
-- Forma nova sai com contorno preto: `paint.setStroke {ids, none:true}`.
-- `object.rotate` com ângulo positivo gira no sentido anti-horário na tela. Cópia
-  em volta de um centro: `{ids, angle, origin:[cx,cy], copy:true}`.
-- `paint.setFill` num grupo pinta os filhos.
-- Exportar em tamanho de pixel: `document.export {path, scale}`, scale em pixels
-  por ponto (viewBox 1000 para 1024 px é 1.024).
-- Ícone e avatar: SVG à mão (grid 512 ou 1024, gradientes, `feDropShadow`) que o
-  app renderiza e exporta. Confira 16, 32 e 48 px lado a lado; avatar de rede é
-  quadrado cheio com o símbolo a ~0,79 do canvas, porque as redes recortam em
-  círculo.
-- Copiar forma de um bitmap: contorno da máscara (`skimage.measure.find_contours`)
-  e ajuste de cúbicas por mínimos quadrados, dividindo onde o erro passar de
-  ~3 px. Nada no olho.
+- A new shape comes out with a black stroke: `paint.setStroke {ids, none:true}`.
+- `object.rotate` with a positive angle turns counterclockwise on screen. Copy
+  around a center: `{ids, angle, origin:[cx,cy], copy:true}`.
+- `paint.setFill` on a group paints the children.
+- Export at pixel size: `document.export {path, scale}`, scale in pixels per
+  point (viewBox 1000 for 1024 px is 1.024).
+- Icon and avatar: hand-written SVG (512 or 1024 grid, gradients,
+  `feDropShadow`) that the app renders and exports. Check 16, 32 and 48 px side
+  by side; a social avatar is a full square with the symbol at ~0.79 of the
+  canvas, because the networks crop to a circle.
+- Copying a shape from a bitmap: mask outline (`skimage.measure.find_contours`)
+  and least-squares cubic fit, splitting where the error exceeds ~3 px. Never by
+  eye.
 
 **WordCraft**
-- Posição: `{"path":[bloco], "off":n, "story":"body"}`; célula de tabela:
-  `path:[bloco, linha, coluna, 0]`.
-- Trocar parágrafos: `select.range {anchor, focus}` e `text.insert {text,
-  paragraphs:true}`. Edite de baixo para cima para os índices não mudarem.
-- Linha de tabela inserida herda o estilo Normal: normalize com
-  `para.alignLeft`, `para.indents` e `para.lineSpacing`.
+- Position: `{"path":[block], "off":n, "story":"body"}`; table cell:
+  `path:[block, row, column, 0]`.
+- Replacing paragraphs: `select.range {anchor, focus}` and `text.insert {text,
+  paragraphs:true}`. Edit from bottom to top so the indexes do not shift.
+- An inserted table row inherits the Normal style: normalize with
+  `para.alignLeft`, `para.indents` and `para.lineSpacing`.
 
 **PhotoCraft**
-- Só aceita caminho dentro de `~/Drive/Documents`.
+- Only accepts paths inside `~/Drive/Documents`.

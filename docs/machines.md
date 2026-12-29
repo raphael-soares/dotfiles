@@ -157,7 +157,7 @@ A change there reaches the graphical session and the user services after a new l
 `ls`, `folders` and `dupes` print metadata only, `rm` deletes, `add` stores a
 generated or file/variable secret without echoing it, `note` and `env` move a
 file in and out of an item's notes, and `vault run <item> VAR -- cmd` hands one
-secret to one command. The `cofre` skill holds the agent rules. `rbw` is the
+secret to one command. The `vault` skill holds the agent rules. `rbw` is the
 only Bitwarden client: one login, unlocked for 8 hours. Moving an item to
 another folder and renaming it are done in the Bitwarden app, since `rbw`
 cannot.

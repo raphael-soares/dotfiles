@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SessionStart: se o projeto de codigo nao tem CLAUDE.md nem .claude/, injeta um
-# lembrete para rodar a skill project-init. So avisa, nao roda nada. Sem jq, ou
-# fora de projeto de codigo, sai calado.
+# SessionStart: if a code project has no CLAUDE.md or .claude/, injects a reminder
+# to run the project-init skill. It only warns, it runs nothing. Without jq, or
+# outside a code project, it exits silently.
 
 set -u
 command -v jq >/dev/null 2>&1 || exit 0
@@ -11,13 +11,13 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
 [ -z "$cwd" ] && cwd="$PWD"
 [ -d "$cwd" ] || exit 0
 
-# Ja tem setup? Entao nao e virgem — silencio.
+# Already set up? Then it is not fresh: stay silent.
 [ -f "$cwd/CLAUDE.md" ] && exit 0
 [ -f "$cwd/.claude/CLAUDE.md" ] && exit 0
 [ -d "$cwd/.claude" ] && exit 0
 
-# So age quando ha sinal claro de projeto de codigo (evita home, dotfiles, repo
-# de config). Precisa de um manifesto de build ou uma pasta src/.
+# Acts only on a clear sign of a code project (skips home, dotfiles, config
+# repos). Needs a build manifest or a src/ folder.
 is_code=0
 for m in package.json pom.xml build.gradle build.gradle.kts go.mod Cargo.toml \
          pyproject.toml requirements.txt composer.json Gemfile src; do
@@ -25,11 +25,11 @@ for m in package.json pom.xml build.gradle build.gradle.kts go.mod Cargo.toml \
 done
 [ "$is_code" -eq 1 ] || exit 0
 
-msg="Este projeto nao tem setup do Claude (sem CLAUDE.md, sem .claude/). ANTES de \
-qualquer tarefa, rode a skill project-init: explore o repo, entreviste o usuario \
-sobre produto/dominio/invariantes e crie a base (CLAUDE.md, CONTEXT.md, primeiro \
-ADR). Se o usuario so quer algo rapido e pontual, ofereca rodar o onboarding \
-antes em vez de assumir."
+msg="This project has no Claude setup (no CLAUDE.md, no .claude/). BEFORE any \
+task, run the project-init skill: explore the repo, interview the user about \
+product/domain/invariants and create the base (CLAUDE.md, CONTEXT.md, first \
+ADR). If the user only wants something quick and one-off, offer to run the \
+onboarding first instead of assuming."
 
 jq -nc --arg msg "$msg" \
   '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $msg}}'

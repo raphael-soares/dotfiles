@@ -1,146 +1,146 @@
 ---
 name: switch-mtp
 description: >
-  Operar o Nintendo Switch com CFW (Atmosphere + Hekate, instalacao limpa) pelo MTP do DBI a partir do Linux/KDE:
-  instalar jogo (NSP/NSZ/XCI/XCZ), listar e baixar arquivos do cartao, backup de save
-  e screenshot, e pente fino em crash de homebrew (crash_reports do Atmosphere, log do
-  Ship of Harkinian, save corrompido). Use quando o usuario falar de Switch, MTP, DBI,
-  instalar jogo no Switch, ver arquivo do cartao SD, save, ou crash de SoH / 2Ship.
+  Operate the Nintendo Switch with CFW (Atmosphere + Hekate, clean install) over the DBI MTP from Linux/KDE:
+  install a game (NSP/NSZ/XCI/XCZ), list and download files from the card, back up saves
+  and screenshots, and deep-dive homebrew crashes (Atmosphere crash_reports, Ship of
+  Harkinian log, corrupted save). Use when the user mentions the Switch, MTP, DBI,
+  installing a game on the Switch, viewing SD card files, saves, or an SoH / 2Ship crash.
 ---
 
-# Switch por MTP (DBI + KIO)
+# Switch over MTP (DBI + KIO)
 
-Console deste usuario: Switch Lite (Mariko, picofly), instalacao limpa sem pack:
-Hekate 6.5.5, Atmosphere 1.12.2 + Horizon OC 2.6.1, sys-patch, Ultrahand, emuMMC em
-arquivo (`emuMMC/SD00`, FW 20.1.1, criado do zero em 2026-11). Sphaira e o menu de
-homebrew (substitui o `hbmenu.nro` da raiz) e o DBI e o gerenciador de titulos.
+This user's console: Switch Lite (Mariko, picofly), clean install without a pack:
+Hekate 6.5.5, Atmosphere 1.12.2 + Horizon OC 2.6.1, sys-patch, Ultrahand, file-based
+emuMMC (`emuMMC/SD00`, FW 20.1.1, created from scratch in 2026-11). Sphaira is the
+homebrew menu (replaces the root `hbmenu.nro`) and DBI is the title manager.
 
-Boot pelo Hekate: `emuMMC` (com Horizon OC), `emuMMC safe` (sem OC, para isolar
-problema) e `ORIGINAL` (sysMMC stock). Nada online: `atmosphere/hosts/emummc.txt`
-bloqueia `*nintendo*`.
+Boot through Hekate: `emuMMC` (with Horizon OC), `emuMMC safe` (no OC, to isolate
+a problem) and `ORIGINAL` (stock sysMMC). Nothing online: `atmosphere/hosts/emummc.txt`
+blocks `*nintendo*`.
 
-DBI, RetroArch, SoH e 2Ship precisam de memoria cheia. Pelo album (modo applet) eles
-crasham com `2168-0002` no `hbloader`/`010000000000100d`. Abra pelo forwarder na tela
-inicial (Sphaira > item > Install Forwarder) ou segurando R ao abrir um jogo.
+DBI, RetroArch, SoH and 2Ship need full memory. Launched from the album (applet mode) they
+crash with `2168-0002` in `hbloader`/`010000000000100d`. Open them through the forwarder on the home
+screen (Sphaira > item > Install Forwarder) or by holding R while opening a game.
 
-## Como funciona aqui
+## How it works here
 
-Ligue o console, abra o DBI, escolha `Run MTP responder`. O Linux nao monta nada: o
-KDE fala MTP pelo worker KIO `/usr/lib64/qt6/plugins/kf6/kio/mtp.so`, e tudo passa por
-`kioclient` com URL `mtp:/`.
+Turn the console on, open DBI, choose `Run MTP responder`. Linux mounts nothing: KDE
+speaks MTP through the KIO worker `/usr/lib64/qt6/plugins/kf6/kio/mtp.so`, and everything goes through
+`kioclient` with the `mtp:/` URL.
 
-- `gvfs-mtp` **nao** e usado neste sistema e nao precisa estar instalado. Se `gio mount -li`
-  nao mostra o Switch, isso nao diz nada.
-- `kio-fuse` **recusa** MTP (`SchemeNotSupported`). Nao existe caminho POSIX para o cartao.
-  Ferramenta que precisa de arquivo real (`7z`, `unzip`, `md5sum`, `jq`) exige baixar antes.
-- Uma sessao MTP por vez. Rode os comandos em serie. Encadear/aninhar chamadas de
-  `kioclient` em pipeline chegou a travar por minutos no DBI.
+- `gvfs-mtp` is **not** used on this system and does not need to be installed. If `gio mount -li`
+  does not show the Switch, that says nothing.
+- `kio-fuse` **refuses** MTP (`SchemeNotSupported`). There is no POSIX path to the card.
+  A tool that needs a real file (`7z`, `unzip`, `md5sum`, `jq`) requires downloading first.
+- One MTP session at a time. Run commands in series. Chaining/nesting `kioclient`
+  calls in a pipeline has hung DBI for minutes.
 
-Conferir que esta tudo de pe:
+Check that everything is up:
 
 ```bash
-lsusb | grep 057e:201d          # "Nintendo Co., Ltd DBI" = responder ativo
+lsusb | grep 057e:201d          # "Nintendo Co., Ltd DBI" = responder active
 kioclient ls mtp:/              # -> "DBI MTP Responder"
 ```
 
-Os helpers ficam em `skill://switch-mtp/helpers.sh`:
+The helpers live in `skill://switch-mtp/helpers.sh`:
 
 ```bash
 source .omp/skills/switch-mtp/helpers.sh
 sdconn                          # USB + storages
-sdls switch/soh_debug           # listar
-sdtree switch 2                 # arvore com profundidade
-sdcat config/sys-patch/log.ini # ler texto
-sdget switch/soh_debug/logs /tmp/           # baixar
-sdput ./switch ""                           # enviar para a raiz do cartao
+sdls switch/soh_debug           # list
+sdtree switch 2                 # tree with depth
+sdcat config/sys-patch/log.ini # read text
+sdget switch/soh_debug/logs /tmp/           # download
+sdput ./switch ""                           # upload to the card root
 sdsize switch/soh_debug/soh.nro             # bytes
-sdverify ./local/soh.nro switch/soh_debug/soh.nro   # compara por md5
-sdinstall jogo.nsp                          # instala no cartao
-sdinstall jogo.nsp nand                     # instala na memoria interna
-sdtitles                                    # titulos instalados
-sdlogs /tmp/switch-logs                     # puxa todos os logs de crash
+sdverify ./local/soh.nro switch/soh_debug/soh.nro   # compare by md5
+sdinstall game.nsp                          # install on the card
+sdinstall game.nsp nand                     # install on internal memory
+sdtitles                                    # installed titles
+sdlogs /tmp/switch-logs                     # pull all crash logs
 ```
 
-## As 8 storages do DBI
+## The 8 DBI storages
 
-| Storage | Serve para |
+| Storage | Used for |
 |---|---|
-| `1: SD Card` | o cartao inteiro. E aqui que mora quase tudo |
-| `2: Nand USER` | particao USER da NAND (`save`, `Contents`, `Album`) |
-| `3: Nand SYSTEM` | **nao escreva**. Brick facil |
-| `4: Installed games` | titulos instalados; da para baixar de volta como NSP. Tem o `InstalledApplications.csv` |
-| `5: SD Card install` | pasta virtual de instalacao: copiar NSP aqui instala no cartao |
-| `6: NAND install` | idem, instalando na memoria interna |
-| `7: Saves` | saves por jogo, em `Installed games` e `Uninstalled games` |
-| `8: Album` | screenshots e videos |
+| `1: SD Card` | the whole card. Almost everything lives here |
+| `2: Nand USER` | USER partition of the NAND (`save`, `Contents`, `Album`) |
+| `3: Nand SYSTEM` | **do not write**. Easy brick |
+| `4: Installed games` | installed titles; can be downloaded back as NSP. Has `InstalledApplications.csv` |
+| `5: SD Card install` | virtual install folder: copying an NSP here installs it on the card |
+| `6: NAND install` | same, installing on internal memory |
+| `7: Saves` | per-game saves, in `Installed games` and `Uninstalled games` |
+| `8: Album` | screenshots and videos |
 
-## Comandos crus
+## Raw commands
 
 ```bash
 SD="mtp:/DBI MTP Responder/1: SD Card"
 kioclient ls    "$SD/switch"
 kioclient stat  "$SD/switch/soh_debug/soh.nro"       # SIZE, FILE_TYPE
 kioclient cat   "$SD/config/sys-patch/log.ini"
-kioclient copy  "$SD/arquivo" /tmp/                  # baixar
-kioclient copy  ./pasta "$SD/destino/"               # enviar, recursivo
-kioclient mkdir "$SD/nova"
-kioclient remove "$SD/pasta"                         # apaga pasta cheia, sem perguntar
+kioclient copy  "$SD/file" /tmp/                     # download
+kioclient copy  ./folder "$SD/destination/"          # upload, recursive
+kioclient mkdir "$SD/new"
+kioclient remove "$SD/folder"                        # deletes a full folder, no prompt
 ```
 
-Detalhes que custam tempo se ignorados:
+Details that cost time if ignored:
 
-- A URL inteira vai entre aspas. O `1: ` do nome da storage faz parte do caminho.
-- Sobrescrever exige `--overwrite`, senao da `A file named ... already exists`.
-- `remove` apaga pasta com conteudo dentro e nao pede confirmacao. Nao tem lixeira.
-- Data de modificacao chega como `Dec 31 1969` em tudo. Nunca compare por data:
-  compare `SIZE` e, quando importa, md5 do arquivo baixado (`sdverify`).
-- Velocidade medida neste console: leitura 37 MB/s (4,06 GB em 110 s), escrita 17 MB/s
-  (51 MB em 3,0 s). Copiar o pacote HD de 4 GB leva uns 4 minutos. Se for mexer em
-  varios gigas, leitor de cartao no PC ganha de longe.
+- The whole URL goes in quotes. The `1: ` in the storage name is part of the path.
+- Overwriting requires `--overwrite`, otherwise `A file named ... already exists`.
+- `remove` deletes a folder with contents inside and does not ask for confirmation. No trash.
+- Modification date arrives as `Dec 31 1969` on everything. Never compare by date:
+  compare `SIZE` and, when it matters, the md5 of the downloaded file (`sdverify`).
+- Speed measured on this console: read 37 MB/s (4.06 GB in 110 s), write 17 MB/s
+  (51 MB in 3.0 s). Copying the 4 GB HD pack takes about 4 minutes. For many
+  gigabytes, a card reader on the PC wins by far.
 
-## Instalar titulo
+## Installing a title
 
 ```bash
-kioclient copy jogo.nsp "mtp:/DBI MTP Responder/5: SD Card install/"
+kioclient copy game.nsp "mtp:/DBI MTP Responder/5: SD Card install/"
 ```
 
-Aceita NSP, NSZ, XCI, XCZ e MSP. A pasta e virtual: o arquivo nao "fica" la, ele e
-consumido pelo instalador do DBI, que mostra o progresso na tela do console.
+Accepts NSP, NSZ, XCI, XCZ and MSP. The folder is virtual: the file does not "stay" there, it is
+consumed by the DBI installer, which shows progress on the console screen.
 
-Verificar depois, sempre pela lista de titulos, nunca pelo status do comando:
+Check afterwards, always through the title list, never through the command status:
 
 ```bash
-sdtitles     # ou: kioclient cat "mtp:/DBI MTP Responder/4: Installed games/InstalledApplications.csv"
+sdtitles     # or: kioclient cat "mtp:/DBI MTP Responder/4: Installed games/InstalledApplications.csv"
 ```
 
-Erro `Could not write to file <nome>.nsp` significa arquivo invalido ou corrompido,
-rejeitado pelo instalador (testado de proposito com um NSP falso: nada foi instalado).
-Nao e caminho errado.
+Error `Could not write to file <name>.nsp` means an invalid or corrupted file,
+rejected by the installer (tested on purpose with a fake NSP: nothing was installed).
+It is not a wrong path.
 
-## Pente fino em crash de homebrew
+## Deep dive into a homebrew crash
 
-Mapa completo de onde ha evidencia, com o que cada lugar entrega:
+Full map of where evidence lives, with what each place gives:
 
-| Caminho | Conteudo |
+| Path | Contents |
 |---|---|
-| `atmosphere/crash_reports/<unixts>_<titleid>.log` | relatorio do Atmosphere: `Result`, tipo de excecao, registradores, stack de todas as threads |
-| `atmosphere/crash_reports/<unixts>_<titleid>.jpg` | framebuffer do momento. Em homebrew vem preto, nao serve |
-| `atmosphere/crash_reports/dumps/` | dumps binarios |
-| `atmosphere/fatal_reports/` | tela de erro fatal do sistema (mais raro que crash_report) |
-| `atmosphere/erpt_reports/` | relatorios da propria Nintendo, centenas de UUIDs. Ruido, ignore |
-| `switch/soh_debug/logs/Ship of Harkinian.log` | log do SoH, com arquivo e linha do fonte. **A melhor fonte** |
-| `switch/2ship/logs/` | mesmo esquema para Majora's Mask (2Ship) |
-| `switch/soh_debug/Save/` | `file1.sav`, `global.sav` e, quando houve escrita interrompida, `file1.temp` |
-| `switch/DBI/logs/` | log do DBI (costuma estar vazio) |
+| `atmosphere/crash_reports/<unixts>_<titleid>.log` | Atmosphere report: `Result`, exception type, registers, stack of all threads |
+| `atmosphere/crash_reports/<unixts>_<titleid>.jpg` | framebuffer at the moment. For homebrew it is black, useless |
+| `atmosphere/crash_reports/dumps/` | binary dumps |
+| `atmosphere/fatal_reports/` | system fatal error screen (rarer than crash_report) |
+| `atmosphere/erpt_reports/` | Nintendo's own reports, hundreds of UUIDs. Noise, ignore |
+| `switch/soh_debug/logs/Ship of Harkinian.log` | SoH log, with source file and line. **The best source** |
+| `switch/2ship/logs/` | same scheme for Majora's Mask (2Ship) |
+| `switch/soh_debug/Save/` | `file1.sav`, `global.sav` and, after an interrupted write, `file1.temp` |
+| `switch/DBI/logs/` | DBI log (usually empty) |
 
-Title ids uteis: `01743b480fde0000` = forwarder do OoT (SoH), `01e6f9ce66d50000` = Majora's Mask,
-`05446530aca7e000` = sphaira. Homebrew rodando por forwarder aparece como
-`Process Name: Forwarder`; rodando pelo sphaira, como `Application` com o id do sphaira.
+Useful title ids: `01743b480fde0000` = OoT forwarder (SoH), `01e6f9ce66d50000` = Majora's Mask,
+`05446530aca7e000` = sphaira. Homebrew run through a forwarder shows as
+`Process Name: Forwarder`; run through sphaira, as `Application` with the sphaira id.
 
-### Triagem de crash report
+### Crash report triage
 
-O binario e carregado com ASLR, entao endereco absoluto muda a cada boot e dois
-relatorios do mesmo bug parecem diferentes. Normalize pelo delta em relacao ao PC:
+The binary is loaded with ASLR, so an absolute address changes on every boot and two
+reports of the same bug look different. Normalize by the delta from the PC:
 
 ```bash
 for f in *.log; do
@@ -152,84 +152,84 @@ for f in *.log; do
 done
 ```
 
-Deltas iguais = mesmo bug, mesmo caminho de codigo, ainda que os enderecos absolutos
-nao batam. Ler tambem:
+Equal deltas = same bug, same code path, even if the absolute addresses do not
+match. Also read:
 
-- `Result: 0x2A8 (2168-0001)` e o crash generico reportado pelo creport; `0x4A8 (2168-0002)`
-  aparece nos Data Abort.
-- `Type: Data Abort` com `Fault Address: 0000000000000000` e ponteiro nulo.
-  `Instruction Abort` e salto para endereco nao executavel, tipico de `std::terminate`
-  depois de excecao C++ nao capturada numa thread.
-- Se o bloco `Module Info` listar o modulo (`Name: soh`), o relatorio ja vem simbolizado
-  como `soh + 0x276f4ec`, e da para comparar offsets entre relatorios direto.
+- `Result: 0x2A8 (2168-0001)` is the generic crash reported by creport; `0x4A8 (2168-0002)`
+  shows up in Data Aborts.
+- `Type: Data Abort` with `Fault Address: 0000000000000000` is a null pointer.
+  `Instruction Abort` is a jump to a non-executable address, typical of `std::terminate`
+  after an uncaught C++ exception in a thread.
+- If the `Module Info` block lists the module (`Name: soh`), the report already comes symbolized
+  as `soh + 0x276f4ec`, and offsets can be compared between reports directly.
 
-### Log do SoH: onde ele para e o que isso diz
+### SoH log: where it stops and what that says
 
-Sequencia de um boot saudavel:
+Sequence of a healthy boot:
 
 ```
 OTRGlobals.cpp:820  Starting Ship of Harkinian version ...
-ArchiveManager.cpp  Reading archive / Adding Archive   (uma por mod em mods/)
+ArchiveManager.cpp  Reading archive / Adding Archive   (one per mod in mods/)
 SDLAudioPlayer.cpp  SDL Audio initialized
-SaveManager.cpp:500 Init Meta - fileNum: 0             (le cada save para o menu de arquivos)
-z_play_otr.cpp:62   Scene Init - sceneNum: ...         (entrou no jogo)
+SaveManager.cpp:500 Init Meta - fileNum: 0             (reads each save for the file menu)
+z_play_otr.cpp:62   Scene Init - sceneNum: ...         (entered the game)
 ```
 
-Onde o log para de crescer e o ponto do crash. Parar em `Init Meta` significa morrer
-lendo o save, antes de qualquer cena.
+Where the log stops growing is the crash point. Stopping at `Init Meta` means dying
+while reading the save, before any scene.
 
-Salvamento aparece em par: `SaveManager.cpp:1132 Save File` seguido de
-`SaveManager.cpp:1206 Save File Finish`. **`Save File` sem o `Finish` correspondente e
-escrita interrompida**, e provavelmente deixou save corrompido. Loja salva a cada compra,
-entao e o lugar com mais chance de pegar o console no meio de uma escrita.
+Saving shows up as a pair: `SaveManager.cpp:1132 Save File` followed by
+`SaveManager.cpp:1206 Save File Finish`. **`Save File` without the matching `Finish` is an
+interrupted write**, and probably left a corrupted save. The shop saves on every purchase,
+so it is the place most likely to catch the console mid-write.
 
-### Save corrompido do SoH: assinatura e recuperacao
+### Corrupted SoH save: signature and recovery
 
-O SoH escreve `fileN.temp` completo e depois copia para `fileN.sav`. Se a copia for
-interrompida, sobra um `.temp` valido e um `.sav` cortado. Como confirmar:
+SoH writes a complete `fileN.temp` and then copies it to `fileN.sav`. If the copy is
+interrupted, a valid `.temp` and a cut `.sav` remain. How to confirm:
 
 ```bash
 sdget switch/soh_debug/Save /tmp/save/
-jq -e . /tmp/save/file1.sav   || echo "sav invalido"
-jq -e . /tmp/save/file1.temp  && echo "temp valido"
+jq -e . /tmp/save/file1.sav   || echo "sav invalid"
+jq -e . /tmp/save/file1.temp  && echo "temp valid"
 head -c $(stat -c %s /tmp/save/file1.sav) /tmp/save/file1.temp | cmp -s - /tmp/save/file1.sav \
-  && echo "sav e prefixo exato do temp: escrita cortada"
+  && echo "sav is an exact prefix of temp: write was cut"
 ```
 
-Corte em multiplo de 4096 confirma interrupcao no meio da gravacao, nao dado bagunçado.
-Recuperacao: guardar copia dos dois no PC, depois subir o `.temp` como `.sav`.
+A cut at a multiple of 4096 confirms interruption mid-write, not scrambled data.
+Recovery: keep a copy of both on the PC, then upload the `.temp` as `.sav`.
 
-O SoH abre um save invalido? Nao: ele morre no `Init Meta`, alguns segundos depois da
-logo, sem mensagem na tela.
+Does SoH open an invalid save? No: it dies at `Init Meta`, a few seconds after the
+logo, with no message on screen.
 
-## Cartao deste console
+## This console's card
 
 ```
-/switch          apps homebrew (DBI, sphaira, soh_debug, 2ship, retroarch_switch.nro, ...)
-/retroarch       cores e assets do RetroArch (pacote completo, 1.22.2)
+/switch          homebrew apps (DBI, sphaira, soh_debug, 2ship, retroarch_switch.nro, ...)
+/retroarch       RetroArch cores and assets (full pack, 1.22.2)
 /atmosphere      CFW: contents (sysmodules), kips/hoc.kip, hosts, crash_reports
 /bootloader      hekate: hekate_ipl.ini, payloads (fusee, Lockpick_RCM, TegraExplorer, picofly_toolbox)
-/config          config dos homebrew (horizon-oc, sys-patch, ultrahand, ...)
-/emuMMC          NAND virtual do emuMMC
+/config          homebrew config (horizon-oc, sys-patch, ultrahand, ...)
+/emuMMC          virtual NAND of the emuMMC
 ```
 
-Sysmodules com `boot2.flag` (sobem no boot): sys-patch `420000000000000B`, Horizon OC
+Sysmodules with `boot2.flag` (start at boot): sys-patch `420000000000000B`, Horizon OC
 `00FF0000636C6BFF`, nx-ovlloader `420000000007E51A`. switch-frame-tap (`0100000000000C21`)
-e SaltyNX (`0000000000534C56`) ficam instalados sem flag, desligados de proposito.
-Console nao sobe depois de ligar um deles: apague o `boot2.flag` pelo UMS do Hekate.
+and SaltyNX (`0000000000534C56`) stay installed without the flag, off on purpose.
+Console does not boot after enabling one of them: delete the `boot2.flag` through Hekate UMS.
 
-Ship of Harkinian mora em `switch/soh_debug` (arquivos `.o2r`, mods em `mods/`, saves em
-`Save/`), e o Majora's Mask em `switch/2ship`. Os dois convivem. O forwarder na tela
-inicial aponta para `soh_debug`, nunca para `soh`. Pacotes de origem no PC:
+Ship of Harkinian lives in `switch/soh_debug` (`.o2r` files, mods in `mods/`, saves in
+`Save/`), and Majora's Mask in `switch/2ship`. The two coexist. The forwarder on the home
+screen points to `soh_debug`, never to `soh`. Source packages on the PC:
 `~/Games/Switch/SD/`.
 
-## Nao faca
+## Do not
 
-- Escrever em `3: Nand SYSTEM`, ou mexer em `PRF2SAFE.RCV` e em qualquer coisa com
-  `prodinfo` no nome.
-- Apagar pasta em `atmosphere/contents` no chute: cada uma e um sysmodule, e sumir com o
-  errado deixa o console sem boot.
-- Confiar em "copiou sem erro". Instalacao se confere na lista de titulos; arquivo grande
-  se confere por tamanho e md5.
-- Tirar o cabo ou deixar o console dormir no meio de uma copia. Cai a sessao MTP e, se
-  estava escrevendo, o arquivo fica cortado.
+- Write to `3: Nand SYSTEM`, or touch `PRF2SAFE.RCV` and anything with
+  `prodinfo` in the name.
+- Delete a folder in `atmosphere/contents` on a hunch: each one is a sysmodule, and removing the
+  wrong one leaves the console unable to boot.
+- Trust "copied with no error". An install is checked in the title list; a large file
+  is checked by size and md5.
+- Pull the cable or let the console sleep in the middle of a copy. The MTP session drops and, if it
+  was writing, the file is left cut.

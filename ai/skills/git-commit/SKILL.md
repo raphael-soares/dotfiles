@@ -3,128 +3,133 @@ name: git-commit
 description: Generate or review a git commit message (or PR title) using Conventional Commits tuned for release-please, so versions bump correctly and the CHANGELOG stays clean. Use this BEFORE every git commit, whenever writing a commit message, or when titling a pull request, in any repo that uses release-please or Conventional Commits.
 ---
 
-# git-commit — commits que o release-please ama
+# git-commit: commits that release-please likes
 
-Repos que usam **release-please** geram a versão e o `CHANGELOG.md` a partir do
-histórico de commits. **O commit é o input; a release é o output.** Um commit
-ruim = versão errada + changelog ruim, em silêncio. Mesmo sem release-please, o
-formato abaixo mantém o histórico legível.
+Repos that use **release-please** generate the version and `CHANGELOG.md` from
+the commit history. **The commit is the input; the release is the output.** A bad
+commit means a wrong version and a bad changelog, silently. Even without
+release-please, the format below keeps the history readable.
 
-Se o `CLAUDE.md` do projeto declarar regras próprias de commit (escopos válidos,
-estágio de versão, exceções), elas têm precedência sobre os exemplos genéricos
-daqui.
+If the project's `CLAUDE.md` declares its own commit rules (valid scopes,
+version stage, exceptions), they take precedence over the generic examples here.
 
-## Formato
+## Format
 
 ```
-<tipo>(<escopo>)<!>: <descrição>
-                              ← linha em branco
-<corpo: o PORQUÊ da mudança>
-                              ← linha em branco
-<rodapés>
+<type>(<scope>)<!>: <description>
+                              <- blank line
+<body: the WHY of the change>
+                              <- blank line
+<footers>
 ```
 
-## Tipos — e o que cada um faz na release
+## Types and what each does in the release
 
-| Tipo | Versão | CHANGELOG |
+| Type | Version | CHANGELOG |
 |---|---|---|
-| `feat` | **minor** ↑ | ✅ Funcionalidades |
-| `fix` | **patch** ↑ | ✅ Correções |
-| `perf` | — | ✅ Performance |
-| `refactor` | — | ✅ Refatoração |
-| `docs` | — | ✅ Documentação |
-| `test` · `chore` · `ci` · `build` · `style` · `revert` | — | ❌ oculto |
+| `feat` | **minor** up | yes: Features |
+| `fix` | **patch** up | yes: Fixes |
+| `perf` | none | yes: Performance |
+| `refactor` | none | yes: Refactoring |
+| `docs` | none | yes: Documentation |
+| `test`, `chore`, `ci`, `build`, `style`, `revert` | none | hidden |
 
-Quem **decide a versão** é `feat`, `fix` e quebras de contrato. Escolha o tipo
-pelo que a mudança **é**, não pelo arquivo que você tocou (mexer num controller
-para corrigir um bug é `fix`, não `refactor`).
+What **decides the version** is `feat`, `fix` and contract breaks. Pick the type
+by what the change **is**, not by the file you touched (editing a controller to
+fix a bug is `fix`, not `refactor`).
 
-**O estágio de versão muda o efeito de uma quebra.** Num projeto `0.x`, `feat` e
-quebras costumam virar **minor** e o `1.0.0` é um marco manual; num projeto
-`1.x+`, uma quebra vira **major**. Confira o estágio e a config de release no
-`CLAUDE.md` ou no `release-please-config.json` do projeto antes de marcar versão.
+**The version stage changes the effect of a break.** In a `0.x` project, `feat`
+and breaks usually become **minor** and `1.0.0` is a manual milestone; in a
+`1.x+` project, a break becomes **major**. Check the stage and the release config
+in the project's `CLAUDE.md` or `release-please-config.json` before marking a
+version.
 
-## Quebra de contrato — a regra mais importante
+## Contract break: the most important rule
 
-Toda quebra **tem** que ser marcada. Sem a marca, o release-please corta a versão
-errada e a quebra some do changelog — o pior tipo de bug de release.
+Every break **must** be marked. Without the mark, release-please cuts the wrong
+version and the break disappears from the changelog, the worst kind of release
+bug.
 
-Marque das duas formas:
+Mark it both ways:
 
-1. `!` depois do escopo no header — `feat(api)!: ...`
-2. um rodapé `BREAKING CHANGE: <o que quebrou e como migrar>`
+1. `!` after the scope in the header: `feat(api)!: ...`
+2. a `BREAKING CHANGE: <what broke and how to migrate>` footer
 
-É quebra quando: endpoint removido/renomeado, contrato de request/response
-alterado, valor de enum removido, mudança de auth, migration que dropa/renomeia
-coluna, mudança de comportamento padrão, env var renomeada.
+It is a break when: an endpoint is removed or renamed, a request/response
+contract changes, an enum value is removed, auth changes, a migration drops or
+renames a column, a default behavior changes, an env var is renamed.
 
 ```
-feat(auth)!: exigir tenant no JWT em vez do header X-Tenant-Id
+feat(auth)!: require tenant in the JWT instead of the X-Tenant-Id header
 
-BREAKING CHANGE: o header X-Tenant-Id deixou de ser aceito. Clientes devem
-enviar o tenant no claim do JWT. Tokens emitidos antes do deploy param de
-funcionar.
+BREAKING CHANGE: the X-Tenant-Id header is no longer accepted. Clients must
+send the tenant in the JWT claim. Tokens issued before the deploy stop
+working.
 ```
 
-## Escopo
+## Scope
 
-Um escopo por commit, minúsculo. Não é obrigatório, mas é fortemente
-recomendado — ajuda a escanear o changelog. Use os escopos que o `CLAUDE.md` do
-projeto define; se não houver lista, use o módulo/área tocada (ex: `auth`, `api`,
-`ui`, `deps`, `ci`, ou o nome do módulo de domínio).
+One scope per commit, lowercase. Not mandatory, but strongly recommended: it
+helps scan the changelog. Use the scopes the project's `CLAUDE.md` defines; if
+there is no list, use the module or area touched (e.g. `auth`, `api`, `ui`,
+`deps`, `ci`, or the domain module name).
 
-## A descrição É a linha do changelog
+## The description IS the changelog line
 
-O release-please copia a descrição **literal** para o `CHANGELOG.md`. Escreva-a
-como nota de release, não como recado para você mesmo.
+release-please copies the description **literally** into `CHANGELOG.md`. Write
+it as a release note, not as a message to yourself.
 
-- Verbo no infinitivo, em pt-BR: "adicionar", "corrigir", "remover".
-- Diz o que mudou para o usuário — sem nome de arquivo, sem jargão interno, sem
-  "ajustes" / "mudanças".
-- ≤ 72 caracteres. Sem ponto final.
+- Imperative verb, in English: "add", "fix", "remove". A repo whose history is
+  in another language (TEAjudo, Unimed: infinitive in pt-BR, "adicionar",
+  "corrigir") keeps it.
+- Say what changed for the user: no file names, no internal jargon, no
+  "tweaks" or "changes".
+- 72 characters or fewer. No trailing period.
 
-| ❌ Ruim | ✅ Bom |
+| Bad | Good |
 |---|---|
-| `fix: ajuste no service` | `fix(saldo): corrigir saldo que ignorava lançamentos do dia` |
-| `feat: mexe no controller` | `feat(agenda): adicionar validação de conflito de horário` |
-| `chore: várias coisas` | `refactor(clinico): extrair cálculo para o domínio` |
+| `fix: service tweak` | `fix(balance): correct balance that ignored same-day entries` |
+| `feat: edit controller` | `feat(schedule): add time conflict validation` |
+| `chore: several things` | `refactor(clinical): extract calculation to the domain` |
 
-## Corpo e rodapés
+## Body and footers
 
-- **Corpo** — o **porquê**, quando não é óbvio: causa raiz de um bug, motivo de
-  uma decisão, trade-off aceito. Quebre em ~100 colunas. Pode omitir se o título
-  já diz tudo.
-- **Rodapés** — `Refs: #123` ou `Closes #123` (linka e fecha a issue);
-  `BREAKING CHANGE: ...` para quebras.
-- Atribuição de IA e `Co-authored-by`: regra do `AGENTS.md`, seção Commits e PRs.
+- **Body**: the **why**, when it is not obvious: root cause of a bug, reason for
+  a decision, accepted trade-off. Wrap at ~100 columns. It can be omitted if the
+  title says it all.
+- **Footers**: `Refs: #123` or `Closes #123` (links and closes the issue);
+  `BREAKING CHANGE: ...` for breaks.
+- AI attribution and `Co-authored-by`: rule in `AGENTS.md`, Commits and PRs
+  section.
 
-## Um commit = uma mudança lógica
+## One commit = one logical change
 
-Cada commit vira um item do changelog. "Corrige várias coisas" = um item vago.
+Each commit becomes a changelog item. "Fixes several things" is one vague item.
 
-- Uma feature ou uma correção por commit. Não misture refactor com feat.
-- Migration de schema no **mesmo** commit do código que a usa.
-- Nunca commitar código que quebra teste ou build.
+- One feature or one fix per commit. Do not mix refactor with feat.
+- A schema migration goes in the **same** commit as the code that uses it.
+- Never commit code that breaks a test or the build.
 
-## Título de PR (quando o merge é squash)
+## PR title (when the merge is a squash)
 
-Com **squash merge**, o commit que vai para a branch é o **título do PR**, e é ele
-que o release-please lê.
+With **squash merge**, the commit that lands on the branch is the **PR title**,
+and that is what release-please reads.
 
-- O **título do PR** também tem que ser um Conventional Commit válido.
-- `feature/* → dev`: pode squashar — o título do PR vira a linha do changelog.
-- `dev → main` (ou para a branch protegida): prefira **merge commit**, não
-  squash — assim o release-please enxerga cada commit e monta o changelog
-  completo. Squashar a integração colapsa a release inteira em uma única linha.
+- The **PR title** must also be a valid Conventional Commit.
+- `feature/* -> dev`: squash is fine, the PR title becomes the changelog line.
+- `dev -> main` (or the protected branch): prefer a **merge commit**, not
+  squash, so release-please sees each commit and builds the full changelog.
+  Squashing the integration collapses the whole release into one line.
 
-## Checklist antes de commitar
+## Checklist before committing
 
-1. O tipo reflete o que a mudança **é**? (`feat`/`fix` mexem na versão)
-2. Quebra de contrato? → `!` no header **e** rodapé `BREAKING CHANGE:`.
-3. A descrição lê bem como linha de changelog? ≤ 72 chars, sem ponto final.
-4. Uma só mudança lógica neste commit?
-5. O corpo explica o porquê (se não for óbvio)?
-6. Testes e build passam.
+1. Does the type reflect what the change **is**? (`feat`/`fix` move the version)
+2. Contract break? `!` in the header **and** a `BREAKING CHANGE:` footer.
+3. Does the description read well as a changelog line? 72 chars or fewer, no
+   trailing period.
+4. Only one logical change in this commit?
+5. Does the body explain the why (if not obvious)?
+6. Tests and build pass.
 
-Um hook `commit-msg` (commitlint, githooks) pode rejeitar header malformado — mas
-ele só checa **estrutura**. Descrição boa é com você.
+A `commit-msg` hook (commitlint, githooks) can reject a malformed header, but it
+only checks **structure**. A good description is on you.

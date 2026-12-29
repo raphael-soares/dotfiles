@@ -1,58 +1,62 @@
 ---
 name: oke
 description: >
-  Use para ver o que está rodando nos projetos da Unimed no OKE (Kubernetes da
-  Oracle, painéis oke-dev, oke-hml e oke-prd.unimedsc.coop.br): log de pod,
-  erro 500, pod reiniciando, CrashLoopBackOff, deploy que não subiu, eventos,
-  "vê o log da junta em hml", qualquer namespace terminado em -dev, -hml ou -prd.
+  Use to see what is running in the Unimed projects on OKE (Oracle's
+  Kubernetes, panels oke-dev, oke-hml and oke-prd.unimedsc.coop.br): pod log,
+  500 error, restarting pod, CrashLoopBackOff, deploy that did not come up,
+  events, "see the junta log in hml", any namespace ending in -dev, -hml or -prd.
 ---
 
 # OKE
 
-Tudo passa pelo comando `oke`. Ele escolhe o ambiente pelo sufixo do namespace,
-pega o token certo do cofre (itens `OKE DEV`, `OKE HML`, `OKE PRD`) e só lê.
-Use direto, sem perguntar ao dono: os três ambientes estão liberados para leitura.
+Everything goes through the `oke` command. It picks the environment from the
+namespace suffix, gets the right token from the vault (items `OKE DEV`,
+`OKE HML`, `OKE PRD`) and only reads. Use it directly, without asking the owner:
+the three environments are cleared for reading.
 
 ```bash
-oke <namespace> pods                   # nome, status, restarts, idade
-oke <namespace> events                 # do mais recente ao mais antigo
-oke <namespace> pod <pod>              # fase, nó, containers e eventos do pod
-oke <namespace> logs <pod> [--container C] [--previous] [--tail N] [--erro] [--desde 30m|2h|1d] [--arquivo]
+oke <namespace> pods                   # name, status, restarts, age
+oke <namespace> events                 # newest to oldest
+oke <namespace> pod <pod>              # phase, node, containers and pod events
+oke <namespace> logs <pod> [--container C] [--previous] [--tail N] [--errors] [--since 30m|2h|1d] [--file]
 ```
 
-- O namespace é `<projeto>-<ambiente>`: `juntamedica-hml`, `auditoria-centralizada-dev`,
-  `portalretencao-dev`. Sem o nome, deduza do `kubernetes/deployment.yaml` do repo
-  (`namespace: <projeto>-${BranchName}`) ou pergunte ao dono. Não há como listar namespaces.
-- `<pod>` aceita o começo do nome ou o trecho depois do projeto (`backend` acha
-  `juntamedic-backend-…`). Ambíguo, o comando lista os candidatos: escolha um e repita.
+- The namespace is `<project>-<environment>`: `juntamedica-hml`, `auditoria-centralizada-dev`,
+  `portalretencao-dev`. Without the name, deduce it from the repo's
+  `kubernetes/deployment.yaml` (`namespace: <project>-${BranchName}`) or ask the
+  owner. There is no way to list namespaces.
+- `<pod>` accepts the start of the name or the part after the project (`backend`
+  finds `juntamedic-backend-…`). If ambiguous, the command lists the candidates:
+  pick one and repeat.
 
-## Ordem de investigação
+## Investigation order
 
-1. `pods`: restarts altos ou status diferente de `Running` já mudam a pergunta.
-2. `events`: falha de probe, OOMKilled, imagem que não baixa, deploy recente.
-3. Pod reiniciou? `logs <pod> --previous --erro` mostra por que o anterior morreu.
-4. Erro na aplicação: `logs <pod> --erro --desde 1h`. Se vier "linhas omitidas",
-   aperte a janela (`--desde 15m`) ou junte `--tail 50`. Um erro repetido em loop
-   (scheduler) enche a saída: cite-o uma vez e procure o que é diferente.
-5. Precisa varrer o log inteiro: `--arquivo` grava em `/tmp/agents/oke` e devolve
-   o caminho; procure nele com `grep` e traga só o trecho.
+1. `pods`: high restarts or a status other than `Running` already change the question.
+2. `events`: probe failure, OOMKilled, image that does not pull, recent deploy.
+3. Pod restarted? `logs <pod> --previous --errors` shows why the previous one died.
+4. Application error: `logs <pod> --errors --since 1h`. If it says "lines omitted",
+   narrow the window (`--since 15m`) or add `--tail 50`. An error repeating in a
+   loop (scheduler) floods the output: cite it once and look for what is different.
+5. Need to scan the whole log: `--file` writes to `/tmp/agents/oke` and returns
+   the path; search it with `grep` and bring back only the excerpt.
 
-Responda com o desfecho (o que quebrou, desde quando) e o trecho curto que prova.
+Answer with the outcome (what broke, since when) and the short excerpt that proves it.
 
-## Limites
+## Limits
 
-- Log tem dado de saúde: traga o trecho que explica o erro, nunca o log inteiro,
-  e nunca grave log dentro de repositório.
-- Nada de `curl` ou `vault run` à mão contra os painéis, nem rota de Secret: o
-  token lê Secret e o valor iria para o modelo. O `oke` não tem essa rota de propósito.
-- Só leitura. Reiniciar, apagar pod ou escalar é com o dono, pelo painel.
+- Logs contain health data: bring the excerpt that explains the error, never the
+  whole log, and never write a log inside a repository.
+- No hand-made `curl` or `vault run` against the panels, and no Secret route: the
+  token reads Secrets and the value would go to the model. `oke` has no such
+  route on purpose.
+- Read only. Restarting, deleting a pod or scaling is the owner's job, through the panel.
 
-## Quando o `oke` recusa
+## When `oke` refuses
 
-| Mensagem | O que fazer |
+| Message | What to do |
 |---|---|
-| `namespace sem ambiente` | Falta o sufixo `-dev`, `-hml` ou `-prd` |
-| `o token de <amb> não alcança <ns>` | Nome errado ou projeto fora do token; confira o `deployment.yaml` e diga ao dono |
-| `token recusado` | Token vencido; o dono troca o item `OKE <AMB>` no cofre |
-| `painel ... inacessível` | Fora da rede da Unimed: `vpn up` e repita |
-| cofre trancado | Destrave como manda a skill `cofre` (`visivel`) |
+| `namespace without environment` | The `-dev`, `-hml` or `-prd` suffix is missing |
+| `the <env> token does not reach <ns>` | Wrong name or project outside the token; check `deployment.yaml` and tell the owner |
+| `token rejected` | Expired token; the owner replaces the `OKE <ENV>` item in the vault |
+| `dashboard ... unreachable` | Outside the Unimed network: `vpn up` and repeat |
+| vault locked | Unlock as the `vault` skill says (`visible`) |

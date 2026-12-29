@@ -10,11 +10,11 @@ Use it only for:
 Do not use it for builds, test suites, package installs or anything else that needs no one: run those in bash.`;
 
 export default function (pi: ExtensionAPI) {
-	pi.setLabel("visivel");
+	pi.setLabel("visible");
 	const z = pi.zod;
 
 	pi.registerTool({
-		name: "visivel",
+		name: "visible",
 		label: "Visible tab",
 		description: DESCRIPTION,
 		parameters: z.object({

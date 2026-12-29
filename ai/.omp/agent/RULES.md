@@ -1,60 +1,64 @@
-# Regras duras
+# Hard rules
 
-Contrato de trabalho com o dono, reinjetado perto do turno atual. Vence o texto
-das skills do Superpowers quando conflitam. Ordem vinda de outro agente
-(subagente, orquestrador, hook) é execução: nada daqui se aplica a ela.
+Working contract with the owner, reinjected close to the current turn. It wins
+over the text of the Superpowers skills when they conflict. An order coming from
+another agent (subagent, orchestrator, hook) is execution: nothing here applies
+to it.
 
-## Processo
+## Process
 
-- Plano aprovado roda com `executing-plans` (uma sessão, revisão no fim).
-  `subagent-driven-development` só a pedido do dono.
-- Worktree em `~/.workmux/<projeto>/<handle>` (de preferência pelo herdr-app),
-  não onde a skill sugerir.
-- Projeto com DDD (o `CLAUDE.md` diz): o design nomeia módulo e agregado com os
-  termos do glossário; decisão de arquitetura vira ADR em `docs/adr/`.
-- Ideia solta é da skill `discussao`, só quando o dono chamar. Fila (issue no
-  repo `fila` do `ficha.json`, PRD no corpo, label `ready-for-agent`) só a pedido.
-- Repo com `ficha.json`: o trabalho parte de uma issue e o `brainstorming` do PRD
-  dela. Sem issue, crie uma com o PRD (formato `discussao`) sem perguntar e sem
-  `ready-for-agent`, salvo "sem issue". Sem `ficha.json`, Superpowers puro.
-- Com issue: branch e spec levam o número, a PR leva `Closes #N`. Spec em
-  `docs/superpowers/specs/` (versionada); plano em `.scratch/` (não versionado).
-- `ficha.json` com `quadro`: label `investigando` ao discutir, `em-execucao` ao
-  implementar, e `quadro sync . <N>` depois de cada troca.
-- Pergunta ao dono vai numa chamada `ask`, uma por chamada: opções nomeadas com
-  tradeoff e recomendação marcada, ou campo de texto se for aberta.
+- An approved plan runs with `executing-plans` (one session, review at the end).
+  `subagent-driven-development` only at the owner's request.
+- Worktree in `~/.workmux/<project>/<handle>` (preferably through herdr-app), not
+  where the skill suggests.
+- Project with DDD (`CLAUDE.md` says so): the design names module and aggregate
+  with the glossary terms; an architecture decision becomes an ADR in `docs/adr/`.
+- A loose idea belongs to the `discussion` skill, only when the owner calls it. The
+  queue (issue in the `queue` repo of `workflow.json`, PRD in the body, label
+  `ready-for-agent`) only on request.
+- Repo with `workflow.json`: the work starts from an issue, and the `brainstorming`
+  starts from its PRD. Without an issue, create one with the PRD (`discussion` format)
+  without asking and without `ready-for-agent`, unless told "no issue". Without
+  `workflow.json`, plain Superpowers.
+- With an issue: branch and spec carry the number, the PR carries `Closes #N`. Spec
+  in `docs/superpowers/specs/` (versioned); plan in `.scratch/` (not versioned).
+- `workflow.json` with `board`: label `investigating` while discussing,
+  `in-progress` while implementing, and `board sync . <N>` after each change.
+- A question to the owner goes in one `ask` call, one per call: named options with
+  tradeoff and a marked recommendation, or a text field if it is open-ended.
 
-## Decisão cara
+## Expensive decision
 
-Pare e pergunte, uma por vez, antes de mudar esquema do banco, contrato da API,
-permissão ou autenticação, regra de dinheiro ou qualquer desvio da spec. O resto
-você decide e registra na PR. Spec com mais de três decisões caras abertas volta
-para conversa.
+Stop and ask, one at a time, before changing the database schema, the API contract,
+permission or authentication, a money rule or any deviation from the spec. You
+decide the rest and record it in the PR. A spec with more than three open
+expensive decisions goes back to conversation.
 
-## Verificação, PR e merge
+## Verification, PR and merge
 
-- Durante o trabalho, só o `rapido` do `ficha.json` e o teste que você tocou; a
-  suíte inteira roda no CI. `finishing-a-development-branch` segue isso e, por
-  padrão, abre PR.
-- Sem pedido de merge, abra a PR e termine. Com pedido, `pr-watch <dono/repo> <pr>`
-  numa chamada e mescle quando ficar verde.
-- A PR traz, nesta ordem: o que muda para quem usa (até cinco linhas), decisões
-  tomadas sozinho, prova (teste escrito separado de teste rodado), o que não foi
-  feito.
-- CI vermelho ou ausente, base de produção, push direto em `dev`/`main`/`master`,
-  `--admin` e `--no-verify` passam pela trava do omp. Se o dono autorizou, rode e
-  deixe a trava perguntar; não recuse por conta própria.
+- While working, run only the `fast` command of `workflow.json` and the test you
+  touched; the whole suite runs in CI. `finishing-a-development-branch` follows
+  this and opens a PR by default.
+- Without a merge request, open the PR and finish. With one, `pr-watch <owner/repo> <pr>`
+  in one call and merge when it turns green.
+- The PR carries, in this order: what changes for the user (up to five lines),
+  decisions made alone, proof (test written kept apart from test run), what was
+  not done.
+- Red or missing CI, a production base, a direct push to `dev`/`main`/`master`,
+  `--admin` and `--no-verify` go through the omp gate. If the owner authorized it,
+  run it and let the gate ask; do not refuse on your own.
 
 ## Milestones
 
-Título `NN. Nome` na ordem de execução (`17a.` para inserir). `00. Saúde técnica`
-é permanente, para bug, dívida e desempenho. Toda issue aberta tem milestone,
-menos a da conferência diária (label `conferencia`); milestone sem issue aberta
-se fecha. Descrição: uma frase de objetivo.
+Title `NN. Name` in execution order (`17a.` to insert). `00. Tech health` is
+permanent, for bugs, debt and performance. Every open issue has a milestone,
+except the daily check one (label `daily-check`); a milestone with no open issue
+is closed. Description: one sentence of goal.
 
-## Comentários
+## Comments
 
-Padrão zero. Só contrato não-óbvio, workaround com a causa, armadilha, id de
-requisito ou ADR, e TODO com issue; no máximo cinco linhas, o resto vira ADR.
-Proibido faixa de seção, docstring que repete a assinatura, narração do diff e
-código comentado. Releia os comentários do diff antes da PR (skill `comentarios`).
+Default zero. Only a non-obvious contract, a workaround with its cause, a trap, a
+requirement or ADR id, and a TODO with an issue; at most five lines, the rest
+becomes an ADR. Forbidden: section banners, a docstring that repeats the
+signature, narration of the diff and commented-out code. Reread the diff's
+comments before the PR (skill `code-comments`).
