@@ -5,7 +5,7 @@ const { execFile, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const USAGE = 'usage: ui-check edit <file> | ui-check types <file>...'
+const USAGE = 'usage: ui-check edit <file> | ui-check types <file>... | ui-check claude post-tool-use|stop  (hook JSON on stdin)'
 const MAX_LISTED = 20
 
 const ESLINT_EXT = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte', '.astro'])
@@ -15,6 +15,9 @@ const DASH_EXT = new Set(['.tsx', '.jsx', '.vue', '.svelte', '.astro', '.html', 
 const TYPED_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.vue', '.svelte'])
 const TYPE_SCRIPTS = ['typecheck', 'type-check', 'check:types']
 const TYPE_ERROR = [/^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/, /^(.+?):(\d+):\d+ - error (TS\d+): (.*)$/]
+const CHECKED_EXT = new Set([...ESLINT_EXT, ...STYLELINT_EXT, ...DASH_EXT])
+const UI_EXT = new Set(['.tsx', '.jsx', '.vue', '.svelte'])
+const STOP_HINT = 'Fix these type errors before you finish.'
 
 const LINTERS = {
   eslint: {
@@ -247,10 +250,55 @@ async function types(args) {
   return lines.length ? `${lines.join('\n')}\n` : ''
 }
 
+// Unimed apps register their own edit hook in the committed settings; two hooks would report every error twice.
+function projectHasEditHook(file) {
+  const root = gitRoot(path.dirname(file))
+  if (!root) return false
+  let settings
+  try {
+    settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'))
+  } catch {
+    return false
+  }
+  return (settings.hooks?.PostToolUse ?? []).some(({ matcher }) => {
+    if (!matcher || matcher === '*') return true
+    try {
+      const covers = new RegExp(`^(?:${matcher})$`)
+      return covers.test('Edit') || covers.test('Write')
+    } catch {
+      return false
+    }
+  })
+}
+
+async function claude(event) {
+  const payload = JSON.parse(fs.readFileSync(0, 'utf8'))
+  const dir = path.join(process.env.XDG_RUNTIME_DIR || '/tmp', `ui-check-${process.getuid()}`)
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const list = path.join(dir, String(payload.session_id).replace(/[^\w-]/g, '_'))
+  if (event === 'post-tool-use') {
+    const arg = payload.tool_input?.file_path
+    if (typeof arg !== 'string') return ''
+    const file = path.resolve(payload.cwd ?? '.', arg)
+    if (!CHECKED_EXT.has(path.extname(file).toLowerCase()) || projectHasEditHook(file)) return ''
+    fs.appendFileSync(list, `${file}\n`)
+    const report = await edit(file)
+    return report ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: report } }) : ''
+  }
+  if (payload.stop_hook_active || !fs.existsSync(list)) return ''
+  const files = [...new Set(fs.readFileSync(list, 'utf8').split('\n').filter(Boolean))]
+  if (!files.some((file) => UI_EXT.has(path.extname(file).toLowerCase()))) return ''
+  fs.rmSync(list, { force: true })
+  const errors = await types(files)
+  return errors ? JSON.stringify({ decision: 'block', reason: `${errors}${STOP_HINT}` }) : ''
+}
+
 async function main(argv) {
   const [command, ...args] = argv
   if (command === 'edit' && args.length === 1) return process.stdout.write(await edit(args[0]))
   if (command === 'types' && args.length) return process.stdout.write(await types(args))
+  if (command === 'claude' && args.length === 1 && ['post-tool-use', 'stop'].includes(args[0]))
+    return process.stdout.write(await claude(args[0]))
   process.stderr.write(`${USAGE}\n`)
   process.exitCode = 2
 }

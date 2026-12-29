@@ -402,3 +402,76 @@ test('types says so when the type check fails without type errors', () => {
 
   assert.equal(out, `ui-check: type check failed to run in ${root}: error: tsconfig.json is broken\n`)
 })
+
+function claudeHook(event, payload, runtime) {
+  return uiCheck(['claude', event], { env: { XDG_RUNTIME_DIR: runtime }, input: JSON.stringify(payload) })
+}
+
+test('claude post-tool-use returns the report as additional context', () => {
+  const root = project()
+  const file = put(root, 'src/a.tsx', `<p>a ${EM} b</p>\n`)
+
+  const out = claudeHook('post-tool-use', { session_id: 's1', cwd: root, tool_name: 'Write', tool_input: { file_path: file } }, tempDir())
+
+  assert.deepEqual(JSON.parse(out), {
+    hookSpecificOutput: {
+      hookEventName: 'PostToolUse',
+      additionalContext: `ui-check: src/a.tsx: 1 problem(s) on lines you wrote\nsrc/a.tsx:1 ui-check/dash: use a comma, a colon, parentheses or two sentences\n`,
+    },
+  })
+})
+
+test('claude post-tool-use steps aside only for a project hook on edits in .claude/settings.json', async (t) => {
+  for (const [settingsFile, matcher, expectOutput] of [
+    ['.claude/settings.json', 'Edit|Write', false],
+    ['.claude/settings.json', '*', false],
+    ['.claude/settings.json', 'Bash', true],
+    ['.claude/settings.local.json', 'Edit|Write', true],
+  ]) {
+    await t.test(`${settingsFile} ${matcher}`, () => {
+      const root = project({
+        [settingsFile]: JSON.stringify({ hooks: { PostToolUse: [{ matcher, hooks: [{ type: 'command', command: 'x' }] }] } }),
+      })
+      const file = put(root, 'src/a.tsx', `<p>a ${EM} b</p>\n`)
+
+      const out = claudeHook('post-tool-use', { session_id: 's1', cwd: root, tool_name: 'Edit', tool_input: { file_path: file } }, tempDir())
+
+      assert.equal(out !== '', expectOutput)
+    })
+  }
+})
+
+test('claude stop blocks once with the type errors of the files the session edited', () => {
+  const root = project()
+  typedPackage(root, '.', { typecheck: 'node check.cjs' })
+  fakeTypeChecker(join(root, 'check.cjs'), { lines: ['src/a.tsx(1,1): error TS2322: bad'] })
+  const runtime = tempDir()
+  const file = put(root, 'src/a.tsx', 'x\n')
+  claudeHook('post-tool-use', { session_id: 's1', cwd: root, tool_name: 'Write', tool_input: { file_path: file } }, runtime)
+
+  const retry = claudeHook('stop', { session_id: 's1', cwd: root, stop_hook_active: true }, runtime)
+  const first = claudeHook('stop', { session_id: 's1', cwd: root, stop_hook_active: false }, runtime)
+  const again = claudeHook('stop', { session_id: 's1', cwd: root, stop_hook_active: false }, runtime)
+
+  assert.equal(retry, '')
+  assert.deepEqual(JSON.parse(first), {
+    decision: 'block',
+    reason: 'ui-check: type errors in files you edited: 1\nsrc/a.tsx:1 TS2322: bad\nFix these type errors before you finish.',
+  })
+  assert.equal(again, '')
+})
+
+test('claude stop does not type check when no UI file was edited', () => {
+  const root = project()
+  const marker = join(root, 'ran')
+  typedPackage(root, '.', { typecheck: 'node check.cjs' })
+  fakeTypeChecker(join(root, 'check.cjs'), { lines: ['src/util.ts(1,1): error TS2322: bad'], marker })
+  const runtime = tempDir()
+  const file = put(root, 'src/util.ts', 'x\n')
+  claudeHook('post-tool-use', { session_id: 's1', cwd: root, tool_name: 'Write', tool_input: { file_path: file } }, runtime)
+
+  const out = claudeHook('stop', { session_id: 's1', cwd: root, stop_hook_active: false }, runtime)
+
+  assert.equal(out, '')
+  assert.equal(spawnSync('test', ['-e', marker]).status, 1)
+})

@@ -14,6 +14,29 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/ui-check claude post-tool-use",
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/ui-check claude stop",
+            "timeout": 200
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
