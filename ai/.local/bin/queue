@@ -61,6 +61,17 @@ Worktrees ready on branch queue/{n}: {list}.
 Acceptance directory of each repository: {dirs}.
 Commit in each repository with the trailer "Acceptance-frozen: {queue}#{n}" and the "Acceptance-red:" trailer, then git push -u origin queue/{n}. Do not open a PR. Finish."""
 
+MUTANTS_CAP = ("5", "45m")
+MUTANT_ROUNDS = 2
+
+MUTANTS_PROMPT = """\
+You are the mutants session for issue {queue}#{n}. Read and follow {instructions} before anything else.
+Worktrees and the PR head each one is at: {list}.
+Post the results on issue {queue}#{n} and finish. Do not commit, push or leave any change."""
+
+FIX_MUTANT_PROMPT = """\
+Semantic mutants {ids} of issue {queue}#{n} survived: the tests pass with that wrong behaviour. Read the issue's `## Semantic mutants` and the latest <!-- queue:mutants --> comments. Add a test that fails under each surviving mutant, outside the acceptance directory, without changing frozen files. Run the "fast" command, commit and push. Do not wait for CI. Finish."""
+
 
 class QueueError(Exception):
     pass
@@ -410,6 +421,11 @@ def acceptance_prompt(queue, n, items, dirs):
         queue=queue, n=n, instructions=INSTRUCTIONS / "acceptance.md", list=worktree_list(items),
         dirs="; ".join(f"{slug}: {d}" for slug, d in dirs.items()),
     )
+
+
+def mutants_prompt(queue, n, heads):
+    listing = "; ".join(f"{path} ({slug}, head {sha})" for path, slug, sha in heads)
+    return MUTANTS_PROMPT.format(queue=queue, n=n, instructions=INSTRUCTIONS / "mutants.md", list=listing)
 
 
 def waiting_on(assignees, login, prs, comments):
@@ -783,18 +799,77 @@ class Queue:
                 self.hand_to_owner(issue, "session ended without a PR")
             return
         self.board(n)
-        for pr in open_prs:
+        if not self.wait_all(issue, repos, open_prs):
+            return
+        ids, _ = mutants_of(issue.get("body"))
+        if ids and not self.mutants(issue, ids, open_prs, repos):
+            return
+        self.finish(issue, repos)
+
+    def wait_all(self, issue, repos, prs):
+        n = issue["number"]
+        for pr in prs:
             repo = pr["repo"]
             result, reason = self.wait_for_ci(n, pr, repo, self.p.worktree(repo, n))
             if result == REEVALUATE:
-                if self.close_if_merged(issue, repos):
-                    return
-                self.hand_to_owner(issue, reason)
-                return
+                if not self.close_if_merged(issue, repos):
+                    self.hand_to_owner(issue, reason)
+                return False
             if result == OWNER:
                 self.hand_to_owner(issue, reason)
-                return
-        self.finish(issue, repos)
+                return False
+        return True
+
+    def head_of(self, repo, pr):
+        return self.gh("pr", "view", str(pr), "-R", repo.slug, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+
+    def mutants(self, issue, ids, prs, repos):
+        n = issue["number"]
+        for round_ in range(MUTANT_ROUNDS + 1):
+            heads = [(str(self.p.worktree(pr["repo"], n)), pr["repo"].slug, self.head_of(pr["repo"], pr["number"])) for pr in prs]
+            started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            self.session("mutants", n, Path(heads[0][0]), EXECUTOR_MODEL, MUTANTS_CAP, mutants_prompt(self.p.queue, n, heads))
+            comments = self.issue_comments(n)
+            entry = self.store.get(n)
+            results = {}
+            for _, slug, head in heads:
+                fresh = [m for m in markers(comments, "mutants", slug) if head.startswith(m[0]) and m[1] >= started]
+                if fresh:
+                    found = mutant_results(fresh[-1][2])
+                    entry["mutants"][slug] = {"sha": head, "results": found}
+                    results.update(found)
+            self.store.put(n, entry)
+            survived = [i for i in ids if results.get(i) == "survived"]
+            missing = [i for i in ids if i not in results]
+            self.store.metric(n, "mutants", round=round_, survived=survived, missing=missing)
+            reason = mutants_reason(ids, results)
+            if not reason:
+                return True
+            if missing or round_ == MUTANT_ROUNDS:
+                self.hand_to_owner(issue, f"semantic mutants after {round_} fix rounds: {reason}")
+                return False
+            prompt = FIX_MUTANT_PROMPT.format(queue=self.p.queue, n=n, ids=", ".join(survived))
+            self.session("fix", n, Path(heads[0][0]), EXECUTOR_MODEL, FIX_CAP, prompt)
+            if not self.wait_all(issue, repos, prs):
+                return False
+        return False
+
+    def mutants_check(self, n, data, heads):
+        ids, _ = mutants_of(data.get("body"))
+        if not ids:
+            return None
+        entry = self.store.get(n)
+        results = {}
+        for slug, head in heads.items():
+            stored = entry["mutants"].get(slug)
+            if stored and stored["sha"] == head:
+                results.update(stored["results"])
+                continue
+            found = [m for m in markers(data.get("comments") or [], "mutants", slug) if head.startswith(m[0])]
+            if found:
+                results.update(mutant_results(found[-1][2]))
+        reason = mutants_reason(ids, results)
+        return f"semantic mutants: {reason}" if reason else None
 
     def issue_comments(self, n):
         found = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "comments")
@@ -895,18 +970,23 @@ class Queue:
         by_slug = {r.slug: r for r in self.p.repos.values()}
         data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
         flagged = False
+        heads = {}
         for target in targets:
             slug, _, number = target.partition("#")
             if slug not in by_slug or not number.isdigit():
                 raise QueueError(f"{target} is not <owner/repo>#<pr> of a repository in workflow.json ({', '.join(by_slug)})")
             head, reasons = self.verify(n, by_slug[slug], int(number), data)
+            heads[slug] = head
             if reasons:
                 flagged = True
                 self.flag_review(n, None, by_slug[slug], int(number), head, reasons)
                 print(f"{target}: owner review", *(f"  {r}" for r in reasons), sep="\n")
             else:
                 print(f"{target}: ok")
-        return 1 if flagged else 0
+        reason = self.mutants_check(n, data, heads)
+        if reason:
+            print(reason)
+        return 1 if flagged or reason else 0
 
     def finish(self, issue, repos):
         n = issue["number"]
@@ -917,11 +997,17 @@ class Queue:
             self.hand_to_owner(issue, "no open PR to merge")
             return
         data = self.gh_json("issue", "view", str(n), "-R", self.p.queue, "--json", "body,comments") or {}
+        heads = {}
         for pr in open_prs:
             head, reasons = self.verify(n, pr["repo"], pr["number"], data)
             if reasons:
                 self.flag_review(n, issue, pr["repo"], pr["number"], head, reasons)
                 return
+            heads[pr["repo"].slug] = head
+        reason = self.mutants_check(n, data, heads)
+        if reason:
+            self.hand_to_owner(issue, reason)
+            return
         for pr in open_prs:
             label = f"{pr['repo'].slug}#{pr['number']}"
             try:

@@ -288,6 +288,15 @@ class AcceptancePrompt(unittest.TestCase):
             self.assertIn(fragment, p)
         self.assertNotRegex(p, r"\{[a-z_]+\}")
 
+    def test_mutants_prompt_names_instructions_and_heads(self):
+        p = queue.mutants_prompt("TEAjudo/teajudo", 797, [("/w/api", "TEAjudo/api", "abc1234")])
+        for fragment in [".omp/mutants.md", "TEAjudo/api", "abc1234", "/w/api"]:
+            self.assertIn(fragment, p)
+        self.assertNotRegex(p, r"\{[a-z_]+\}")
+        fix = queue.FIX_MUTANT_PROMPT.format(queue="TEAjudo/teajudo", n=797, ids="M1, M2")
+        self.assertIn("M1, M2", fix)
+        self.assertNotRegex(fix, r"\{[a-z_]+\}")
+
 
 
 if __name__ == "__main__":
