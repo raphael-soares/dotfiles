@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createState, onInput, onStop, onToolResult, type Run } from "../.omp/agent/extensions/ui-check.ts";
+import { commandRun, createState, onInput, onStop, onToolResult, type Run } from "../.omp/agent/extensions/ui-check.ts";
 
 const CWD = "/repo";
 const REPORT = "ui-check: src/a.tsx: 1 problem(s) on lines you wrote\nsrc/a.tsx:2 r: m\n";
@@ -130,4 +130,17 @@ test("a clean type check lets the session stop", async () => {
   await onToolResult(state, "write", { path: "a.tsx" }, false, CWD, run, noHook);
 
   assert.equal(await onStop(state, CWD, run), undefined);
+});
+
+test("a ui-check that cannot run says so once, and does not hold the session at stop", async () => {
+  const state = createState();
+  const run = commandRun("/nonexistent/ui-check");
+
+  const first = await onToolResult(state, "write", { path: "a.tsx" }, false, "/", run, noHook);
+  const second = await onToolResult(state, "write", { path: "b.tsx" }, false, "/", run, noHook);
+  const stop = await onStop(state, "/", run);
+
+  assert.match(first ?? "", /^ui-check failed to run: /);
+  assert.equal(second, undefined);
+  assert.equal(stop, undefined);
 });

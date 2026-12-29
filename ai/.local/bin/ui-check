@@ -25,10 +25,13 @@ const LINTERS = {
     label: 'ESLint',
     exts: ESLINT_EXT,
     config: /^(eslint\.config\.(js|mjs|cjs|ts|mts|cts)|\.eslintrc(\.(js|cjs|json|yaml|yml))?)$/,
-    args: (file) => ['--format', 'json', '--no-warn-ignored', file],
+    // Only flat config knows --no-warn-ignored; eslintrc reports an ignored file as a message instead.
+    args: (file, config) => ['--format', 'json', ...(config.startsWith('eslint.config.') ? ['--no-warn-ignored'] : []), file],
     parse: (json) =>
       json.flatMap((entry) =>
-        entry.messages.map((m) => ({ line: m.line ?? 1, rule: m.ruleId ?? 'eslint', message: m.message, always: !!m.fatal })),
+        entry.messages
+          .filter((m) => m.ruleId || m.fatal || !/^File ignored\b/.test(m.message))
+          .map((m) => ({ line: m.line ?? 1, rule: m.ruleId ?? 'eslint', message: m.message, always: !!m.fatal })),
       ),
   },
   stylelint: {
@@ -36,7 +39,7 @@ const LINTERS = {
     label: 'stylelint',
     exts: STYLELINT_EXT,
     config: /^(stylelint\.config\.(js|mjs|cjs|ts|mts|cts)|\.stylelintrc(\..+)?)$/,
-    args: (file) => ['--formatter', 'json', file],
+    args: (file) => ['--formatter', 'json', '--allow-empty-input', file],
     parse: (json) =>
       json.flatMap((entry) =>
         entry.warnings.map((w) => ({ line: w.line ?? 1, rule: w.rule, message: w.text.replace(` (${w.rule})`, '') })),
@@ -117,8 +120,10 @@ const firstLine = (...texts) =>
     .find(Boolean)
 
 async function lint(linter, file, gitDir) {
-  const lintRoot = nearest(upTo(path.dirname(file), gitDir), (name) => linter.config.test(name))
+  const isConfig = (name) => linter.config.test(name)
+  const lintRoot = nearest(upTo(path.dirname(file), gitDir), isConfig)
   if (!lintRoot) return { problems: [], notes: [] }
+  const config = fs.readdirSync(lintRoot).find(isConfig)
   const bin = upTo(lintRoot, gitDir)
     .map((dir) => path.join(dir, 'node_modules', '.bin', linter.bin))
     .find((candidate) => fs.existsSync(candidate))
@@ -129,7 +134,7 @@ async function lint(linter, file, gitDir) {
     return { problems: [], notes: [`ui-check: ${linter.label} is not installed in ${lintRoot}: run ${install}`] }
   }
   const timeout = Number(process.env.UI_CHECK_EDIT_TIMEOUT_MS) || 30000
-  const result = await run(bin, linter.args(file), lintRoot, timeout)
+  const result = await run(bin, linter.args(file, config), lintRoot, timeout)
   if (result.timedOut)
     return { problems: [], notes: [`ui-check: ${linter.label} timed out after ${timeout / 1000} s in ${lintRoot}`] }
   for (const output of [result.stdout, result.stderr]) {

@@ -39,8 +39,9 @@ with the same verb.
 ## Field label and help
 
 Rule: the label is the noun of the data, at most three words, above the field.
-Required has no mark; optional says "(opcional)". Help goes under the field and
-says the format or where to find the data, in one sentence.
+Required has no mark; optional says "(opcional)" or "(optional)". Help goes
+under the field and says the format or where to find the data, in one
+sentence.
 
 | Ruim | Bom |
 |---|---|

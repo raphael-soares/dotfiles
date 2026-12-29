@@ -39,7 +39,7 @@ export async function onToolResult(
     if (!CHECKED[extname(file).toLowerCase()] || hasOwnHook(file)) continue;
     state.pending.add(file);
     const lines = (await run(["edit", file], cwd)).split("\n").filter((line) => {
-      if (!/^ui-check: .* is not installed in /.test(line)) return line !== "";
+      if (!/^ui-check(: .* is not installed in | failed to run: )/.test(line)) return line !== "";
       if (state.warned.has(line)) return false;
       state.warned.add(line);
       return true;
@@ -59,7 +59,7 @@ export async function onStop(
   if (!files.some((file) => UI[extname(file).toLowerCase()])) return;
   state.pending.clear();
   const errors = await run(["types", ...files], cwd);
-  if (!errors.trim()) return;
+  if (!errors.trim() || errors.startsWith("ui-check failed to run: ")) return;
   state.rounds++;
   return { continue: true, additionalContext: `${errors}Fix these type errors before you finish.` };
 }
@@ -68,11 +68,20 @@ export function onInput(state: State): void {
   state.rounds = 0;
 }
 
-const realRun: Run = (args, cwd) => {
-  const { promise, resolve } = Promise.withResolvers<string>();
-  execFile("ui-check", args, { cwd, timeout: 200_000, maxBuffer: 16 * 1024 * 1024 }, (_error, stdout) => resolve(stdout ?? ""));
-  return promise;
-};
+// ui-check exits 0 with its report; any error means it did not run (missing node, crash, timeout).
+export function commandRun(bin: string): Run {
+  return (args, cwd) => {
+    const { promise, resolve } = Promise.withResolvers<string>();
+    execFile(bin, args, { cwd, timeout: 200_000, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout);
+      const reason = `${stderr}`.split("\n").find((line) => line.trim()) ?? error.message;
+      resolve(`ui-check failed to run: ${reason.trim()}\n`);
+    });
+    return promise;
+  };
+}
+
+const realRun = commandRun("ui-check");
 
 // A repository that ships its own omp post hook runs its own checks.
 function repoHasOwnHook(file: string): boolean {

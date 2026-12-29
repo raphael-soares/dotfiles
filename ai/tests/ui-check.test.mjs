@@ -48,6 +48,15 @@ const spec = ${JSON.stringify(spec)}
 const file = require('node:path').resolve(process.argv[process.argv.length - 1])
 if (spec.sleep) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, spec.sleep)
 if (spec.marker) require('node:fs').writeFileSync(spec.marker, process.argv.slice(2).join(' '))
+if (spec.rejects && process.argv.includes(spec.rejects)) {
+  process.stderr.write("Invalid option '" + spec.rejects + "'\\n")
+  process.exit(2)
+}
+if (spec.ignored) {
+  if (process.argv.includes('--allow-empty-input')) process.stdout.write('[]')
+  else process.stderr.write('AllFilesIgnoredError: All input files were ignored because of the ignore pattern.\\n')
+  process.exit(process.argv.includes('--allow-empty-input') ? 0 : 78)
+}
 const messages = (spec.messages || []).map((m) => ({ severity: 2, ...m, message: m.message.replace('{cwd}', process.cwd()) }))
 if (spec.stderr) process.stderr.write(spec.stderr + '\\n')
 if (spec.stdout !== undefined) process.stdout.write(spec.stdout)
@@ -247,6 +256,23 @@ test('an ESLint config error gives one line with its first stderr line', () => {
   assert.equal(uiCheck(['edit', file]), `ui-check: ESLint failed to run in ${root}: Oops: bad config\n`)
 })
 
+test('an eslintrc project is linted and its ignored-file notice is not a problem', () => {
+  const root = project({ '.eslintrc.json': '{}', 'package-lock.json': '{}' })
+  fakeLinter(root, 'eslint', {
+    rejects: '--no-warn-ignored',
+    messages: [
+      { line: 1, ruleId: 'no-restricted-syntax', message: 'Cor crua da paleta' },
+      { severity: 1, message: 'File ignored because of a matching ignore pattern. Use "--no-ignore" to override.' },
+    ],
+  })
+  const file = put(root, 'src/a.tsx', 'x\n')
+
+  assert.equal(
+    uiCheck(['edit', file]),
+    'ui-check: src/a.tsx: 1 problem(s) on lines you wrote\nsrc/a.tsx:1 no-restricted-syntax: Cor crua da paleta\n',
+  )
+})
+
 test('an ESLint run past the timeout gives one line', () => {
   const root = lintedProject()
   fakeLinter(root, 'eslint', { sleep: 5000 })
@@ -281,6 +307,14 @@ test('runs stylelint on a stylesheet', () => {
   const out = uiCheck(['edit', file])
 
   assert.equal(out, 'ui-check: src/a.css: 1 problem(s) on lines you wrote\nsrc/a.css:1 color-no-hex: Unexpected hex color "#fff"\n')
+})
+
+test('a stylesheet the project tells stylelint to ignore prints nothing', () => {
+  const root = project({ 'stylelint.config.mjs': '', 'package-lock.json': '' })
+  fakeLinter(root, 'stylelint', { ignored: true })
+  const file = put(root, 'dist/a.css', 'a { color: #fff }\n')
+
+  assert.equal(uiCheck(['edit', file]), '')
 })
 
 test('a call without a file is a usage error', () => {
