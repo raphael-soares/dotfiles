@@ -253,6 +253,13 @@ class FreezeCheck(unittest.TestCase):
     def test_directory_prefix_is_not_a_sibling(self):
         self.assertEqual(queue.frozen_violations(797, D, [f"{D}-old/Acceptance79Test.java"], None), [])
 
+    def test_other_issue_file_merged_from_base_after_freeze_passes(self):
+        self.assertEqual(queue.frozen_violations(797, D, [f"{D}/797.md"], [f"{D}/800.md", f"{D}/Acceptance800Test.java"]), [])
+
+    def test_empty_row_is_not_a_separator(self):
+        rows = queue.parse_table("| id | given | when | then |\n|---|---|---|---|\n| | | | |\n| A1.1 | a | b | c |\n")
+        self.assertEqual([r.id for r in rows], ["", "A1.1"])
+
     def test_belongs_to_is_a_whole_number(self):
         self.assertTrue(queue.belongs_to("a/Acceptance797Test.java", 797))
         self.assertFalse(queue.belongs_to("a/Acceptance7970Test.java", 797))
@@ -279,6 +286,12 @@ class MutantResults(unittest.TestCase):
         self.assertIn("M2", queue.mutants_reason(["M1", "M2"], results))
         self.assertIn("M3", queue.mutants_reason(["M3"], results))
         self.assertIsNone(queue.mutants_reason(["M1"], results))
+
+    def test_survived_in_any_repo_wins(self):
+        results = {}
+        queue.merge_results(results, {"M1": "survived", "M2": "killed"})
+        queue.merge_results(results, {"M1": "killed"})
+        self.assertEqual(results, {"M1": "survived", "M2": "killed"})
 
 
 class AcceptancePrompt(unittest.TestCase):

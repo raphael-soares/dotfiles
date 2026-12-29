@@ -166,7 +166,7 @@ def parse_table(text):
     rows = []
     for line in lines[1:]:
         cells = table_cells(line)
-        if all(re.fullmatch(r":?-+:?", c) for c in cells if c):
+        if any(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells if c):
             continue
         cells += [""] * (len(header) - len(cells))
         get = lambda name: cells[header.index(name)] if name in header else None
@@ -244,7 +244,7 @@ def frozen_violations(n, directory, pr_paths, after_paths):
         elif after_paths is None:
             reasons[p] = f"{p} is under the acceptance directory, but this issue froze no scenarios in this repository"
     for p in after_paths or []:
-        if under(p, directory) and p not in reasons:
+        if under(p, directory) and belongs_to(p, n) and p not in reasons:
             reasons[p] = f"{p} changed after the acceptance freeze"
     return list(reasons.values())
 
@@ -279,6 +279,12 @@ def markers(comments, kind, slug):
 
 def mutant_results(body):
     return {m.group(1): m.group(2).lower() for m in re.finditer(r"^\s*(M\d+)\s*:\s*(killed|survived)\b", body, re.M | re.I)}
+
+
+def merge_results(results, found):
+    for k, v in found.items():
+        if results.get(k) != "survived":
+            results[k] = v
 
 
 def mutants_reason(ids, results):
@@ -827,17 +833,18 @@ class Queue:
         n = issue["number"]
         for round_ in range(MUTANT_ROUNDS + 1):
             heads = [(str(self.p.worktree(pr["repo"], n)), pr["repo"].slug, self.head_of(pr["repo"], pr["number"])) for pr in prs]
-            started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            earlier = self.issue_comments(n)
+            seen = {slug: {(m[1], m[2]) for m in markers(earlier, "mutants", slug)} for _, slug, _ in heads}
             self.session("mutants", n, Path(heads[0][0]), EXECUTOR_MODEL, MUTANTS_CAP, mutants_prompt(self.p.queue, n, heads))
             comments = self.issue_comments(n)
             entry = self.store.get(n)
             results = {}
             for _, slug, head in heads:
-                fresh = [m for m in markers(comments, "mutants", slug) if head.startswith(m[0]) and m[1] >= started]
+                fresh = [m for m in markers(comments, "mutants", slug) if head.startswith(m[0]) and (m[1], m[2]) not in seen[slug]]
                 if fresh:
                     found = mutant_results(fresh[-1][2])
                     entry["mutants"][slug] = {"sha": head, "results": found}
-                    results.update(found)
+                    merge_results(results, found)
             self.store.put(n, entry)
             survived = [i for i in ids if results.get(i) == "survived"]
             missing = [i for i in ids if i not in results]
@@ -863,11 +870,11 @@ class Queue:
         for slug, head in heads.items():
             stored = entry["mutants"].get(slug)
             if stored and stored["sha"] == head:
-                results.update(stored["results"])
+                merge_results(results, stored["results"])
                 continue
             found = [m for m in markers(data.get("comments") or [], "mutants", slug) if head.startswith(m[0])]
             if found:
-                results.update(mutant_results(found[-1][2]))
+                merge_results(results, mutant_results(found[-1][2]))
         reason = mutants_reason(ids, results)
         return f"semantic mutants: {reason}" if reason else None
 
@@ -894,13 +901,14 @@ class Queue:
             return True
         chosen = [item for item in items if item[1] in dirs]
         prompt = acceptance_prompt(self.p.queue, n, chosen, dirs)
+        before = {path: self.git(path, "rev-parse", "HEAD").strip() for path, _, _ in chosen}
         rc, _ = self.session("acceptance", n, Path(chosen[0][0]), EXECUTOR_MODEL, ACCEPTANCE_CAP, prompt)
         if self.dry_run:
             return True
         trailer = FROZEN_TRAILER.format(queue=self.p.queue, n=n)
         names = {r.slug: r.name for r in repos}
         for path, slug, base in chosen:
-            out = self.git(path, "log", "--format=%H%x00%B%x01", f"origin/{base}..HEAD")
+            out = self.git(path, "log", "--format=%H%x00%B%x01", "HEAD", f"^origin/{base}", f"^{before[path]}")
             commits = [c.strip().split("\x00", 1) for c in out.split("\x01") if c.strip()]
             found = next((c for c in commits if len(c) == 2 and trailer in c[1].splitlines()), None)
             if not found:
@@ -938,11 +946,11 @@ class Queue:
             mine = repo_rows(rows, repo.name)
             self.git(repo.path, "fetch", "origin", base, f"pull/{pr}/head")
             merge_base = self.git(repo.path, "merge-base", f"origin/{base}", head).strip()
-            pr_paths = self.git(repo.path, "diff", "--name-only", merge_base, head).splitlines()
+            pr_paths = self.git(repo.path, "diff", "--no-renames", "--name-only", merge_base, head).splitlines()
             stored = entry["frozen"].get(repo.slug)
             found = markers(data.get("comments") or [], "acceptance-frozen", repo.slug)
             sha = stored["sha"] if stored else (found[-1][0] if found else None)
-            after = self.git(repo.path, "diff", "--name-only", sha, head).splitlines() if sha else None
+            after = self.git(repo.path, "diff", "--no-renames", "--name-only", sha, head).splitlines() if sha else None
             if mine and not sha:
                 reasons.append(f"no acceptance freeze is recorded for {repo.slug}")
             reasons += frozen_violations(n, directory, pr_paths, after)
