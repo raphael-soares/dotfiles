@@ -90,12 +90,11 @@ the service; `laptop` and `home` only add their own PAM file.
 
 ## Fuxi-H3 on the `fedora` machine
 
-Before trusting the rules with the dongle, check that it shows up like the
-cable does:
-
-- `lsusb` lists ID `040b:0897` (what the udev rule matches);
-- `wpctl status` lists a device named `Fuxi-H3-00` (what
-  `55-fuxi-soft-mixer.conf` matches).
+The dongle and the cable show up with the same USB ID `040b:0897`, and both
+can be connected at once: the second one gets the card `FuxiH3_1` and the
+PipeWire name `Fuxi-H3-00.2`. That is why both rules match by USB ID (udev
+through `%n`, WirePlumber through `device.vendor.id`/`device.product.id`) and
+never by card or device name.
 
 ## Secrets
 

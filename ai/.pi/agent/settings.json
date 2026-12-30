@@ -5,14 +5,69 @@
   "fullscreenExitOutput": "transcript",
   "fullscreenScrollbar": "hidden",
   "fullscreenCopyOnSelect": true,
-  "theme": "system/system",
-  "defaultProvider": "claude-bridge",
+  "theme": "dark",
+  "quietStartup": true,
+  "showHardwareCursor": true,
+  "vimify": {
+    "opts": {
+      "cursor": {
+        "n": "block",
+        "x": "block",
+        "r": "horizontal",
+        "i": "vertical",
+        "f": "vertical"
+      }
+    }
+  },
+  "defaultProvider": "pi-sub-anthropic",
   "defaultModel": "claude-opus-5-5",
-  "subagents": { "defaultModel": "claude-bridge/claude-sonnet-5-5" },
+  "subagents": {
+    "defaultModel": "pi-sub-anthropic/claude-sonnet-5-5"
+  },
   "packages": [
     "git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195",
-    { "source": "npm:pi-subagents@0.91.0", "skills": [], "prompts": [] },
-    "npm:pi-claude-bridge@0.13.4"
+    {
+      "source": "npm:pi-subagents@0.91.0",
+      "skills": [],
+      "prompts": []
+    },
+    "npm:pi-vimify@0.11.0",
+    "npm:pi-image-view@0.5.0",
+    "npm:pi-sub-anthropic@0.1.14",
+    "npm:@arcanemachine/pi-retry@0.3.0",
+    "npm:pi-pause@1.0.0"
   ],
-  "skills": ["-skills/artcraft"]
+  "skills": [
+    "-skills/artcraft",
+    "!skills/synced/*/android-widget-builder",
+    "!skills/synced/*/iphone-widget-builder",
+    "!skills/synced/*/morning",
+    "!skills/synced/*/import-memory",
+    "!skills/synced/*/built-in-browser",
+    "!skills/synced/*/chrome-browser",
+    "!skills/synced/*/computer-use",
+    "!skills/synced/*/google-workspace",
+    "!skills/synced/*/docs"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-subagents@0.91.0\",\"scope\":\"user\"}": "0.91.0",
+    "{\"source\":\"npm:pi-vimify@0.11.0\",\"scope\":\"user\"}": "0.11.0",
+    "{\"source\":\"npm:pi-image-view@0.5.0\",\"scope\":\"user\"}": "0.5.0"
+  },
+  "hideThinkingBlock": true,
+  "outputPad": 1,
+  "steeringMode": "one-at-a-time",
+  "markdown": {
+    "showLinkUrls": true
+  },
+  "collapseChangelog": true,
+  "defaultProjectTrust": "always",
+  "doubleEscapeAction": "tree",
+  "notices": {
+    "cacheMisses": true,
+    "compactionCosts": true
+  },
+  "pi-retry": {
+    "shortcut": "f5"
+  }
 }
