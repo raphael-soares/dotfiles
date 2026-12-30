@@ -47,6 +47,14 @@ composer:
   shape: field
   tokenRate: false
   predictions: false
+  bar:
+    - mode
+    - path
+    - git
+    - pr
+    - collab
+    - stream
+    - cost
 statusLine:
   preset: custom
   separator: powerline
@@ -110,8 +118,6 @@ autolearn:
   autoContinue: false
 memory:
   backend: sharpshooter
-edit:
-  mode: hashline
 disabledProviders:
   - ollama
   - lm-studio
