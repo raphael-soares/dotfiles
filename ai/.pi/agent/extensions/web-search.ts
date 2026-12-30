@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { Type } from "typebox";
 
-// claude-bridge models have no provider-native search, so searches go through the
+// The Claude subscription provider has no provider-native search, so searches go through the
 // official `claude -p` CLI (subscription login) restricted to its WebSearch tool.
 const ARGS = [
 	"-p",

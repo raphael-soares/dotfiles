@@ -1,0 +1,104 @@
+{
+  "providers": {
+    "pi-sub-anthropic": {
+      "modelOverrides": {
+        "claude-fable-5-2": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-fable-5-1": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-fable-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-mythos-5-2": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-mythos-5-1": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-5-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-5-6": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-4-8": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-4-7": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-opus-4-6": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-sonnet-5-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-sonnet-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-sonnet-5-6": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-sonnet-4-6": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        },
+        "claude-haiku-5-5": {
+          "contextWindow": 300000,
+          "promptCache": {
+            "short": 300
+          }
+        }
+      }
+    }
+  }
+}

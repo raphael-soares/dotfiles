@@ -19,10 +19,10 @@
       }
     }
   },
-  "defaultProvider": "claude-bridge",
+  "defaultProvider": "pi-sub-anthropic",
   "defaultModel": "claude-opus-5-5",
   "subagents": {
-    "defaultModel": "claude-bridge/claude-sonnet-5-5"
+    "defaultModel": "pi-sub-anthropic/claude-sonnet-5-5"
   },
   "packages": [
     "git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195",
@@ -31,8 +31,9 @@
       "skills": [],
       "prompts": []
     },
-    "npm:pi-claude-bridge@0.13.4",
-    "npm:pi-vimify@0.11.0"
+    "npm:pi-vimify@0.11.0",
+    "npm:pi-image-view@0.5.0",
+    "npm:pi-sub-anthropic@0.1.14"
   ],
   "skills": [
     "-skills/artcraft",
@@ -48,7 +49,8 @@
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-subagents@0.91.0\",\"scope\":\"user\"}": "0.91.0",
-    "{\"source\":\"npm:pi-vimify@0.11.0\",\"scope\":\"user\"}": "0.11.0"
+    "{\"source\":\"npm:pi-vimify@0.11.0\",\"scope\":\"user\"}": "0.11.0",
+    "{\"source\":\"npm:pi-image-view@0.5.0\",\"scope\":\"user\"}": "0.5.0"
   },
   "hideThinkingBlock": true,
   "outputPad": 1,
@@ -58,5 +60,9 @@
   },
   "collapseChangelog": true,
   "defaultProjectTrust": "always",
-  "doubleEscapeAction": "tree"
+  "doubleEscapeAction": "tree",
+  "notices": {
+    "cacheMisses": true,
+    "compactionCosts": true
+  }
 }

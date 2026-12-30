@@ -59,7 +59,10 @@ function formatCwd(cwd: string): string {
 function shortModelName(ctx: ExtensionContext): string {
   const model = ctx.model;
   if (!model) return "no model";
-  return (model.name || model.id).replace(/^Claude\s+/i, "").replace(/\s+\d+(\.\d+)?[KM]$/i, "");
+  return (model.name || model.id)
+    .replace(/^Claude\s+/i, "")
+    .replace(/\s*\([^)]*\)$/, "")
+    .replace(/\s+\d+(\.\d+)?[KM]$/i, "");
 }
 
 export default function (pi: ExtensionAPI) {

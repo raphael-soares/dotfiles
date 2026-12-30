@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const TITLE_MODEL = { provider: "claude-bridge", id: "claude-haiku-5-5" };
+const TITLE_MODEL = { provider: "pi-sub-anthropic", id: "claude-haiku-5-5" };
 const MAX_PROMPT = 2000;
 const SYSTEM_PROMPT =
   "You name coding sessions. Reply with only a title of 2 to 5 words in the language of the request, " +
