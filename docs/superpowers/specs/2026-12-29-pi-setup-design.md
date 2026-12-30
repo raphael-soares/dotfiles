@@ -55,7 +55,8 @@ executing-plans, midia, systematic-debugging.
 
 | Option | Trade-off |
 |---|---|
-| **`pi-web-search`** (picked) | Uses the search built into the provider account he already logs into; no new key. Search only; reading a page is `curl` |
+| `pi-web-search` | Uses the search built into the model's provider; dropped because `claude-bridge` models have none |
+| **Own `web-search.ts`** (picked) | `claude -p` restricted to its WebSearch tool, on the same subscription login; no key. Search only; reading a page is `curl` |
 | `pi-web-access` | Search plus page, PDF and YouTube reading; free backends are rate limited, others need keys |
 
 ### Todo
@@ -99,7 +100,11 @@ until the owner runs `pi update`:
 
 - `git:github.com/obra/superpowers` (the Superpowers Pi package)
 - `npm:pi-subagents`
-- `npm:pi-web-search`, configured for the Anthropic provider
+- `npm:pi-claude-bridge`: Claude models run through the official Agent SDK and
+  the `claude` CLI login, so they draw from the Max subscription, not from
+  per-token extra usage (Pi's own `anthropic` provider does that). Config in
+  `claude-bridge.json` (`userSettings: false`, so `~/.claude/settings.json`
+  hooks do not fire inside Pi turns). Requires `claude auth login` once.
 
 Anything in those packages that duplicates a decision already made (bundled
 skills, prompts, agent roles) is turned off with `pi config` and the result
@@ -123,12 +128,11 @@ once. Not ported: `ui-check.ts` (screen work stays in omp), `usage-extra.ts`.
 
 ### Settings
 
-- Default model Opus 5.5; subagents Sonnet 5.5, as in omp today.
+- Default model `claude-bridge/claude-opus-5-5`; subagents
+  `claude-bridge/claude-sonnet-5-5`, as in omp today.
 - Keep the owner's current TUI settings (`tuiMode: fullscreen`,
   `fullscreenCopyOnSelect`, theme).
 - No auto-update of Pi or packages.
-- If `pi-web-search` cannot search with the Anthropic login (needs a key),
-  fall back to `pi-web-access` on a free backend; never a paid key.
 
 ### Designer's calls after the builder check
 
