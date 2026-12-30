@@ -5,6 +5,17 @@ over the text of the Superpowers skills when they conflict. An order coming from
 another agent (subagent, orchestrator, hook) is execution: nothing here applies
 to it.
 
+Skills and these rules name omp's tools. On Pi: `ask` is `questionnaire`, `task`
+is `subagent`, `todo` is `todo`, `web_search` is `web_search`, and
+`skill://<name>` is that skill's `SKILL.md`. No Pi equivalent for omp's `eval`
+helpers (`commit`, `browser`, `computer`): plain `git`; screen work stays in omp.
+On Pi, subagents never talk to each other; every finding goes through you.
+Launch parallel children with `async: true` and tell each one to report, as soon
+as it happens, any finding another child needs (a bug, a file, a decision) with
+`contact_supervisor` `progress_update`. When one arrives, forward it with
+`subagent_steer` (default `steer` mode; `follow_up` only lands after the child
+finishes) to each child it affects, one call per child, and only to those.
+
 ## Process
 
 - An approved plan runs with `executing-plans` (one session, review at the end).
