@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, type Context, decide, type Sh } from "../.omp/agent/extensions/gate-workflow.ts";
+import { evaluate, type Context, decide, type Sh } from "../lib/gate-workflow.ts";
 
 type Reply = { code: number; out: string };
 

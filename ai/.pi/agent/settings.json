@@ -1,0 +1,18 @@
+{
+  "lastChangelogVersion": "1.12.0",
+  "editorPaddingX": 1,
+  "tuiMode": "fullscreen",
+  "fullscreenExitOutput": "transcript",
+  "fullscreenScrollbar": "hidden",
+  "fullscreenCopyOnSelect": true,
+  "theme": "system/system",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
+  "subagents": { "defaultModel": "anthropic/claude-sonnet-5-5" },
+  "packages": [
+    "git:github.com/obra/superpowers@522986dabe61efd8bee711a6ffe30df679cf6195",
+    { "source": "npm:pi-subagents@0.91.0", "skills": [], "prompts": [] },
+    "npm:pi-web-search@2.0.0"
+  ],
+  "skills": ["-skills/artcraft"]
+}

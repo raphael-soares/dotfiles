@@ -37,6 +37,12 @@ default_target_type = "symbolic"
 "ai/.omp/agent/prompts" = { type = "symbolic", target = "~/.omp/agent/prompts", recurse = false }
 "ai/.omp/agent/themes" = { type = "symbolic", target = "~/.omp/agent/themes", recurse = false }
 "ai/.omp/agent/agents" = { type = "symbolic", target = "~/.omp/agent/agents", recurse = false }
+"ai/.pi/agent/AGENTS.md" = "~/.pi/agent/AGENTS.md"
+"ai/.pi/agent/APPEND_SYSTEM.md" = "~/.pi/agent/APPEND_SYSTEM.md"
+"ai/.pi/agent/settings.json" = "~/.pi/agent/settings.json"
+"ai/.pi/agent/skills" = { type = "symbolic", target = "~/.pi/agent/skills", recurse = false }
+"ai/.pi/agent/prompts" = { type = "symbolic", target = "~/.pi/agent/prompts", recurse = false }
+"ai/.pi/agent/extensions" = { type = "symbolic", target = "~/.pi/agent/extensions", recurse = false }
 "ai/.claude/agents" = { type = "symbolic", target = "~/.claude/agents", recurse = false }
 "ai/.local/bin" = "~/.local/bin"
 
