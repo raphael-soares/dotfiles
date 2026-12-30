@@ -19,3 +19,6 @@ __pycache__/
 
 # Noctalia writes it with each machine's theme colors.
 hyprland/hypr/hyprtoolkit.conf
+
+# omp locks its config while writing it.
+ai/.omp/agent/config.yml.lock
