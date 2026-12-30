@@ -18,8 +18,10 @@ comes from the server itself, not from here. How it works inside:
 
 ## Starting in any app
 
-1. Pick the app by the job and by the native format. If the server does not show
-   up in omp, the app is not installed or registered (see "New app").
+1. Pick the app by the job and by the native format. The servers are registered
+   but inactive, so they cost nothing until used: activate the app with
+   `o2ctl mcp mount <app>` (in bash) before anything else. If the mount says the
+   server does not exist, the app is not installed or registered (see "New app").
 2. Read the instructions the server sends on `initialize` and list the commands
    (`command_list`, `list_commands` or `commands`, depending on the app) before
    calling anything. The apps are in alpha and rename commands between versions:
@@ -72,7 +74,8 @@ No new skill: just register it.
    `<app>-cli mcp --help`: a free port if the app has a controllable window,
    `token` if the help asks for it, `--compact` if the tool list is huge,
    automation roots at `~/Drive/Documents` if it requires them.
-3. `dotter deploy` on the fedora PC and `/mcp reload` in omp.
+3. `dotter deploy` on the fedora PC, `/mcp reload` in omp, then
+   `o2ctl mcp mount <app>`.
 
 Anything worth remembering about the new app goes in "Per-app notes", in a few
 lines.

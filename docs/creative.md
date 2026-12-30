@@ -31,8 +31,10 @@ first deploy and kept on every later one.
 
 ## How it works
 
-omp starts `craft-mcp <app>` for each installed app. The proxy runs the app's own
-MCP server (`<app>-cli mcp`) without a window and adds one tool, `open_window`.
+The deploy registers `craft-mcp <app>` for each installed app with
+`enabled: false`, so no app weighs on a session until the agent runs
+`o2ctl mcp mount <app>`. The proxy runs the app's own MCP server
+(`<app>-cli mcp`) without a window and adds one tool, `open_window`.
 
 `open_window {path}`:
 
@@ -66,8 +68,8 @@ Install it with the ArtCraft Launcher or
 `flatpak install --user artcraft-oci ai.storyteller.<app>` (the remote is
 `https://getartcraft.com/artcraft-oci.flatpakrepo`), add one line to
 `creative/apps` (the fields come from `<app>-cli mcp --help`), run
-`dotter deploy`, then `/mcp reload` in omp. An app installed after the deploy
-only shows up in omp after the next deploy. The `artcraft` skill covers every
+`dotter deploy`, then `/mcp reload` and `o2ctl mcp mount <app>` in omp. An app
+installed after the deploy only exists in omp after the next deploy. The `artcraft` skill covers every
 app; a new one needs no skill of its own.
 
 ## Close and reopen

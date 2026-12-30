@@ -2,7 +2,8 @@
 	"mcpServers": {
 		"vuetify-mcp": {
 			"type": "http",
-			"url": "https://mcp.vuetifyjs.com/mcp"
+			"url": "https://mcp.vuetifyjs.com/mcp",
+			"enabled": false
 		}
 	}
 }

@@ -31,7 +31,7 @@ done <"$REPO/creative/apps"
 mkdir -p "${MCP_JSON%/*}"
 tmp=$(mktemp "$MCP_JSON.XXXXXX")
 # shellcheck disable=SC2016
-printf '%s\n' "${installed[@]}" | jq -Rn '{mcpServers: [inputs | select(. != "") | {key: ., value: {command: "craft-mcp", args: [.], cwd: "${HOME}"}}] | from_entries}' >"$tmp"
+printf '%s\n' "${installed[@]}" | jq -Rn '{mcpServers: [inputs | select(. != "") | {key: ., value: {command: "craft-mcp", args: [.], cwd: "${HOME}", enabled: false}}] | from_entries}' >"$tmp"
 mv "$tmp" "$MCP_JSON"
 echo "creative: ${#installed[@]} ArtCraft apps registered in omp${installed[*]:+ (${installed[*]})}"
 

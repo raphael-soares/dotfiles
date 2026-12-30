@@ -28,8 +28,9 @@ to it.
   in `docs/superpowers/specs/` (versioned); plan in `.scratch/` (not versioned).
 - `workflow.json` with `board`: label `investigating` while discussing,
   `in-progress` while implementing, and `board sync . <N>` after each change.
-- A question to the owner goes in one `ask` call, one per call: named options with
-  tradeoff and a marked recommendation, or a text field if it is open-ended.
+- A form (`ask`) only for a real choice between named options, one per call, with
+  tradeoff and a marked recommendation. A plain question goes in the chat. Never
+  a form to offer a next step or an exit.
 
 ## Acceptance
 
