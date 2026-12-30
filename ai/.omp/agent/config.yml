@@ -29,7 +29,15 @@ defaultThinkingLevel: auto
 plan:
   defaultOnStartup: false
 github:
-  enabled: true
+  enabled: false
+debug:
+  enabled: false
+astEdit:
+  enabled: false
+lsp:
+  enabled: false
+recap:
+  enabled: false
 computer:
   enabled: true
 dev:
@@ -38,6 +46,7 @@ setupVersion: 3
 composer:
   shape: field
   tokenRate: false
+  predictions: false
 statusLine:
   preset: custom
   separator: powerline
