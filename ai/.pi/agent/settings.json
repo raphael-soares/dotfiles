@@ -33,7 +33,9 @@
     },
     "npm:pi-vimify@0.11.0",
     "npm:pi-image-view@0.5.0",
-    "npm:pi-sub-anthropic@0.1.14"
+    "npm:pi-sub-anthropic@0.1.14",
+    "npm:@arcanemachine/pi-retry@0.3.0",
+    "npm:pi-pause@1.0.0"
   ],
   "skills": [
     "-skills/artcraft",
@@ -64,5 +66,8 @@
   "notices": {
     "cacheMisses": true,
     "compactionCosts": true
+  },
+  "pi-retry": {
+    "shortcut": "f5"
   }
 }
