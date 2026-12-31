@@ -278,17 +278,36 @@ def markers(comments, kind, slug):
 
 
 def mutant_results(body):
-    return {m.group(1): m.group(2).lower() for m in re.finditer(r"^\s*(M\d+)\s*:\s*(killed|survived)\b", body, re.M | re.I)}
+    return {m.group(1): m.group(2).lower() for m in re.finditer(r"^\s*(M\d+)\s*:\s*(killed|survived|n/a)(?!\w)", body, re.M | re.I)}
+
+
+MUTANT_RANK = {"n/a": 0, "killed": 1, "survived": 2}
 
 
 def merge_results(results, found):
     for k, v in found.items():
-        if results.get(k) != "survived":
+        if MUTANT_RANK[v] >= MUTANT_RANK.get(results.get(k), -1):
             results[k] = v
 
 
+def fill_not_applicable(results, comments, checked):
+    """A repo that has no code for a mutant marks it n/a; it counts only when another repo of the issue applied it."""
+    latest = {}
+    for c in comments:
+        m = MARKER_LINE.match((c.get("body") or "").lstrip())
+        if m and m.group(1) == "mutants" and m.group(2) not in checked:
+            if c.get("createdAt", "") >= latest.get(m.group(2), ("", ""))[0]:
+                latest[m.group(2)] = (c.get("createdAt", ""), c["body"])
+    others = {}
+    for _, body in latest.values():
+        merge_results(others, mutant_results(body))
+    for k, v in results.items():
+        if v == "n/a" and others.get(k, "n/a") != "n/a":
+            results[k] = others[k]
+
+
 def mutants_reason(ids, results):
-    missing = [i for i in ids if i not in results]
+    missing = [i for i in ids if results.get(i, "n/a") == "n/a"]
     survived = [i for i in ids if results.get(i) == "survived"]
     parts = []
     if missing:
@@ -847,7 +866,7 @@ class Queue:
                     merge_results(results, found)
             self.store.put(n, entry)
             survived = [i for i in ids if results.get(i) == "survived"]
-            missing = [i for i in ids if i not in results]
+            missing = [i for i in ids if results.get(i, "n/a") == "n/a"]
             self.store.metric(n, "mutants", round=round_, survived=survived, missing=missing)
             reason = mutants_reason(ids, results)
             if not reason:
@@ -875,6 +894,7 @@ class Queue:
             found = [m for m in markers(data.get("comments") or [], "mutants", slug) if head.startswith(m[0])]
             if found:
                 merge_results(results, mutant_results(found[-1][2]))
+        fill_not_applicable(results, data.get("comments") or [], set(heads))
         reason = mutants_reason(ids, results)
         return f"semantic mutants: {reason}" if reason else None
 

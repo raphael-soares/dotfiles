@@ -293,6 +293,29 @@ class MutantResults(unittest.TestCase):
         queue.merge_results(results, {"M1": "killed"})
         self.assertEqual(results, {"M1": "survived", "M2": "killed"})
 
+    def test_not_applicable_needs_another_repo_to_apply_it(self):
+        results = queue.mutant_results("<!-- queue:mutants TEAjudo/frontend abc1234 -->\nM1: n/a\nM3: killed\n")
+        self.assertEqual(results, {"M1": "n/a", "M3": "killed"})
+        self.assertIn("M1", queue.mutants_reason(["M1", "M3"], results))
+        queue.merge_results(results, {"M1": "killed"})
+        self.assertIsNone(queue.mutants_reason(["M1", "M3"], results))
+
+    def test_not_applicable_never_hides_a_survivor(self):
+        results = {}
+        queue.merge_results(results, {"M1": "survived"})
+        queue.merge_results(results, {"M1": "n/a"})
+        self.assertEqual(results, {"M1": "survived"})
+
+    def test_other_repos_fill_not_applicable(self):
+        comments = [
+            {"body": "<!-- queue:mutants TEAjudo/api 1111111 -->\nM1: survived", "createdAt": "1"},
+            {"body": "<!-- queue:mutants TEAjudo/api 2222222 -->\nM1: killed\nM2: killed", "createdAt": "2"},
+            {"body": "<!-- queue:mutants TEAjudo/frontend 3333333 -->\nM1: n/a\nM2: survived", "createdAt": "3"},
+        ]
+        results = {"M1": "n/a", "M2": "n/a"}
+        queue.fill_not_applicable(results, comments, {"TEAjudo/frontend"})
+        self.assertEqual(results, {"M1": "killed", "M2": "killed"})
+
 
 class AcceptancePrompt(unittest.TestCase):
     def test_acceptance_prompt_names_instructions_dirs_and_trailer(self):
